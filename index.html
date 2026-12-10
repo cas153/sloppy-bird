@@ -598,7 +598,7 @@ function makeBird() {
 
   const beak = new THREE.Mesh(new THREE.CircleGeometry(0.14, 3), mat(0xf2762e));
   beak.position.set(0.44, -0.02, 0.02);
-  beak.rotation.z = Math.PI;      // triangle points right
+  // CircleGeometry(r, 3) already has its apex at +x (right) — no rotation
   beak.scale.set(1.25, 0.9, 1);
   g.add(beak);
 
