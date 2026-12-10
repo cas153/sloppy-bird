@@ -17,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import {
-  sanitizeName, recordScore, loadScores, saveScores, MAX_SCORE,
+  sanitizeName, sanitizeBird, recordScore, loadScores, saveScores, MAX_SCORE,
 } from './scores.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -88,11 +88,12 @@ app.post('/api/scores', async (req, reply) => {
   if (!clean) {
     return reply.code(400).send({ error: 'invalid name' });
   }
+  const bird = sanitizeBird(body.bird); // optional; invalid fields are dropped
   if (tooFast(req.ip)) {
     return reply.code(429).send({ error: 'slow down' });
   }
 
-  const { scores, rank } = recordScore(currentScores, clean, score);
+  const { scores, rank } = recordScore(currentScores, clean, score, bird);
   currentScores = scores;
   try {
     await saveScores(SCORES_FILE, scores);

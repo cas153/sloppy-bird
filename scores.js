@@ -21,6 +21,36 @@ export const BOARD_SIZE = 10;
 export const MAX_NAME = 20;
 export const MAX_SCORE = 100000; // sanity cap against absurd junk
 
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+const BIRD_KEYS = ['body', 'wing', 'beak'];
+
+/**
+ * Validate an untrusted bird-color object. Keeps only strict
+ * "#rrggbb" strings (lowercased); anything else is dropped.
+ * @returns {object|undefined} {} → undefined when nothing valid
+ */
+export function sanitizeBird(b) {
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return undefined;
+  const out = {};
+  for (const k of BIRD_KEYS) {
+    if (typeof b[k] === 'string' && HEX_COLOR.test(b[k])) out[k] = b[k].toLowerCase();
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** True when a stored entry's shape is acceptable. The bird field,
+ *  when present, must be a plain object; its color strings are
+ *  sanitized on read (legacy entries without a bird stay valid). */
+export function isValidEntry(e) {
+  return !!e
+    && typeof e === 'object'
+    && typeof e.name === 'string'
+    && Number.isInteger(e.score)
+    && e.score >= 0
+    && (e.bird === undefined || e.bird === null
+        || (typeof e.bird === 'object' && !Array.isArray(e.bird)));
+}
+
 /**
  * Clean an untrusted name for storage.
  * - strips control characters (including newlines/tabs/NUL)
@@ -41,20 +71,14 @@ export function sanitizeName(raw) {
   return Array.from(cleaned).slice(0, MAX_NAME).join('');
 }
 
-export function isValidEntry(e) {
-  return !!e
-    && typeof e.name === 'string'
-    && Number.isInteger(e.score)
-    && e.score >= 0;
-}
-
 /**
  * Insert {name, score} into the board, keep the top BOARD_SIZE.
- * @returns {{scores: Array<{name:string,score:number}>, rank: number|null}}
+ * @param {object} [bird] pre-sanitized bird colors stored with the entry
+ * @returns {{scores: Array<{name:string,score:number,bird?:object}>, rank: number|null}}
  *          rank is 1-based, or null when the entry missed the board.
  */
-export function recordScore(entries, name, score) {
-  const entry = { name, score };
+export function recordScore(entries, name, score, bird) {
+  const entry = bird ? { name, score, bird } : { name, score };
   const next = [...entries, entry];
   next.sort((a, b) => b.score - a.score); // stable: equal scores keep submission order
   const idx = next.indexOf(entry); // identity — exact entry, not a duplicate
@@ -70,7 +94,14 @@ export async function loadScores(file) {
     const raw = await readFile(file, 'utf8');
     const data = JSON.parse(raw);
     if (!Array.isArray(data)) return [];
-    return data.filter(isValidEntry).slice(0, BOARD_SIZE);
+    return data
+      .filter(isValidEntry)
+      .map((e) => {
+        const bird = sanitizeBird(e.bird); // repair junk bird data on read
+        return bird ? { name: e.name, score: e.score, bird }
+                    : { name: e.name, score: e.score };
+      })
+      .slice(0, BOARD_SIZE);
   } catch {
     return [];
   }

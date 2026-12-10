@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import {
-  sanitizeName, recordScore, loadScores, saveScores,
+  sanitizeName, sanitizeBird, recordScore, loadScores, saveScores,
   BOARD_SIZE, MAX_NAME, isValidEntry,
 } from '../scores.js';
 
@@ -111,6 +111,56 @@ describe('recordScore', () => {
 });
 
 // ============================================================
+describe('bird colors', () => {
+  test('sanitizeBird keeps only valid hex fields, lowercased', () => {
+    assert.deepEqual(
+      sanitizeBird({ body: '#FFD23F', wing: '#f5a623', beak: '#f2762e' }),
+      { body: '#ffd23f', wing: '#f5a623', beak: '#f2762e' }
+    );
+  });
+
+  test('sanitizeBird drops invalid fields, keeps valid ones', () => {
+    assert.deepEqual(
+      sanitizeBird({ body: '#4aa8e8', wing: '<script>', beak: 'red', extra: 'x' }),
+      { body: '#4aa8e8' }
+    );
+  });
+
+  test('sanitizeBird rejects junk', () => {
+    assert.equal(sanitizeBird(null), undefined);
+    assert.equal(sanitizeBird(undefined), undefined);
+    assert.equal(sanitizeBird('red'), undefined);
+    assert.equal(sanitizeBird(['#ffd23f']), undefined);
+    assert.equal(sanitizeBird({}), undefined);
+    assert.equal(sanitizeBird({ body: '#12345' }), undefined);    // 5 digits
+    assert.equal(sanitizeBird({ body: '#1234567' }), undefined);  // 7 digits
+    assert.equal(sanitizeBird({ body: 'rgb(1,2,3)' }), undefined);
+    assert.equal(sanitizeBird({ body: 42 }), undefined);
+  });
+
+  test('recordScore stores the bird with the entry', () => {
+    const bird = { body: '#e84a4a', wing: '#c03030', beak: '#f2a02e' };
+    const { scores, rank } = recordScore([], 'Flapper', 10, bird);
+    assert.equal(rank, 1);
+    assert.deepEqual(scores[0], { name: 'Flapper', score: 10, bird });
+  });
+
+  test('recordScore without bird keeps entries legacy-shaped', () => {
+    const { scores } = recordScore([], 'OldTimer', 5);
+    assert.deepEqual(scores[0], { name: 'OldTimer', score: 5 });
+    assert.equal('bird' in scores[0], false);
+  });
+
+  test('isValidEntry: bird must be an object when present', () => {
+    assert.ok(isValidEntry({ name: 'A', score: 1, bird: { body: '#ffd23f' } }));
+    assert.ok(isValidEntry({ name: 'A', score: 1 }));                    // legacy
+    assert.ok(!isValidEntry({ name: 'A', score: 1, bird: 'red' }));      // string
+    assert.ok(!isValidEntry({ name: 'A', score: 1, bird: ['#ffd23f'] })); // array
+    assert.ok(!isValidEntry({ name: 'A', score: 1, bird: 42 }));
+  });
+});
+
+// ============================================================
 describe('persistence', () => {
   async function withTempFile(fn) {
     const dir = await mkdtemp(path.join(tmpdir(), 'flappy-scores-'));
@@ -162,6 +212,33 @@ describe('persistence', () => {
       ]), 'utf8');
       const loaded = await loadScores(file);
       assert.deepEqual(loaded, [{ name: 'Good', score: 10 }]);
+    });
+  });
+
+  test('save → load round trip preserves bird colors', async () => {
+    await withTempFile(async (file) => {
+      const board = [{
+        name: 'Flapper', score: 10,
+        bird: { body: '#e84a4a', wing: '#c03030', beak: '#f2a02e' },
+      }];
+      await saveScores(file, board);
+      assert.deepEqual(await loadScores(file), board);
+    });
+  });
+
+  test('junk bird data in a file is repaired on load', async () => {
+    await withTempFile(async (file) => {
+      await writeFile(file, JSON.stringify([
+        { name: 'Clean',  score: 5, bird: { body: '#FFD23F', wing: 'oops' } },
+        { name: 'Junk',   score: 3, bird: { body: '<script>alert(1)</script>' } },
+        { name: 'Legacy', score: 1 },
+      ]), 'utf8');
+      const loaded = await loadScores(file);
+      assert.deepEqual(loaded, [
+        { name: 'Clean',  score: 5, bird: { body: '#ffd23f' } }, // junk wing dropped, hex lowercased
+        { name: 'Junk',   score: 3 },                            // invalid bird removed entirely
+        { name: 'Legacy', score: 1 },                            // pre-bird entries untouched
+      ]);
     });
   });
 

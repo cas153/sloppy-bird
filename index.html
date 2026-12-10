@@ -119,7 +119,7 @@
   }
   #miniBoard ol { list-style: none; }
   #miniBoard li {
-    display: flex; justify-content: space-between; gap: 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
     font-size: 13px; font-weight: 700;
     padding: 1px 0;
   }
@@ -241,6 +241,36 @@
   .board-row .rank { width: 2em; opacity: .7; }
   .board-row .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .board-row.me { background: #553847; color: #fff; border-radius: 6px; }
+
+  /* ---------- mini bird swatch (leaderboard rows) ---------- */
+  .mini-bird {
+    position: relative;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    margin-right: 6px;
+    background: var(--c-body, #ffd23f);
+    box-shadow: inset -2px -2px 0 rgba(0,0,0,.18);
+  }
+  .mini-bird::before { /* wing */
+    content: '';
+    position: absolute;
+    width: 8px; height: 6px;
+    border-radius: 50%;
+    background: var(--c-wing, #f5a623);
+    left: -1px; top: 5px;
+  }
+  .mini-bird::after { /* beak */
+    content: '';
+    position: absolute;
+    right: -5px; top: 4px;
+    border-left: 6px solid var(--c-beak, #f2762e);
+    border-top: 3px solid transparent;
+    border-bottom: 3px solid transparent;
+  }
+  .mini-bird.unknown { background: #9aa4b0; box-shadow: inset -2px -2px 0 rgba(0,0,0,.12); }
+  .mini-bird.unknown::before { background: #7a8490; }
+  .mini-bird.unknown::after { border-left-color: #7a8490; }
 
   /* ---------- Mute ---------- */
   #mute {
@@ -377,6 +407,7 @@ core.onScore = (score) => {
 };
 core.onDie = (score) => {
   sfx.hit();
+  rollBirdPalette(); // next game gets a fresh bird (applied at restart; the WASTED desaturation hides the change)
   // GTA-style: scene goes monochrome, vignette closes in, WASTED slams in
   canvas.classList.add('wasted');
   vignetteEl.classList.add('show');
@@ -582,7 +613,10 @@ function makeBird() {
   xEye.visible = false;
   g.add(xEye);
 
+  g.userData.body = body;
+  g.userData.belly = belly;
   g.userData.wing = wing;
+  g.userData.beak = beak;
   g.userData.pupil = pupil;
   g.userData.xEye = xEye;
   return g;
@@ -594,6 +628,64 @@ scene.add(bird);
 bird.traverse((o) => {
   if (o.isMesh) tintables.push({ mat: o.material, base: o.material.color.clone(), lit: true });
 });
+
+// ---------- bird palettes (a fresh bird every game) ----------
+const BIRD_PALETTES = [
+  { name: 'Sunny',     body: '#ffd23f', belly: '#fff0b3', wing: '#f5a623', beak: '#f2762e' },
+  { name: 'Crimson',   body: '#e84a4a', belly: '#ffb3a0', wing: '#c03030', beak: '#f2a02e' },
+  { name: 'Sky',       body: '#4aa8e8', belly: '#b3e0ff', wing: '#2e7ac0', beak: '#f2a02e' },
+  { name: 'Mint',      body: '#4ae8a0', belly: '#b3ffd8', wing: '#2ec07a', beak: '#f2762e' },
+  { name: 'Grape',     body: '#9a4ae8', belly: '#d8b3ff', wing: '#7a2ec0', beak: '#f2a02e' },
+  { name: 'Bubblegum', body: '#e84aa8', belly: '#ffb3d8', wing: '#c02e7a', beak: '#f2a02e' },
+  { name: 'Tangerine', body: '#f28c2e', belly: '#ffd8a0', wing: '#d06a1a', beak: '#e84a4a' },
+  { name: 'Midnight',  body: '#5a6a94', belly: '#9aaad0', wing: '#3a4a6e', beak: '#f2a02e' },
+  { name: 'Leaf',      body: '#7ac02e', belly: '#d0f2a0', wing: '#5a9a1a', beak: '#f2762e' },
+  { name: 'Cocoa',     body: '#a06a42', belly: '#e0c0a0', wing: '#7a4a28', beak: '#f2a02e' },
+];
+let currentPalette = BIRD_PALETTES[0];
+
+// Repaint the bird. The phase-tint system multiplies from each
+// material's stored `base` every frame, so `base` must follow.
+function applyBirdPalette(p) {
+  currentPalette = p;
+  const apply = (mesh, hex) => {
+    if (!mesh) return;
+    mesh.material.color.set(hex);
+    for (const t of tintables) if (t.mat === mesh.material) t.base.copy(mesh.material.color);
+  };
+  apply(bird.userData.body, p.body);
+  apply(bird.userData.belly, p.belly);
+  apply(bird.userData.wing, p.wing);
+  apply(bird.userData.beak, p.beak);
+}
+
+// New bird after each game — never the same one twice in a row.
+// Rolled when a game ends (the WASTED desaturation hides the change)
+// and applied at the next start, so the menu bird always matches the
+// bird you fly first.
+let pendingPalette = null;
+function rollBirdPalette() {
+  let p;
+  do {
+    p = BIRD_PALETTES[Math.floor(Math.random() * BIRD_PALETTES.length)];
+  } while (BIRD_PALETTES.length > 1 && p.name === currentPalette.name);
+  pendingPalette = p;
+  try { localStorage.setItem('flappy3-bird', p.name); } catch (e) {}
+}
+
+function applyPendingPalette() {
+  if (!pendingPalette) return;
+  applyBirdPalette(pendingPalette);
+  pendingPalette = null;
+}
+
+// boot: reuse the saved palette if we have one, else roll fresh
+{
+  let saved = null;
+  try { saved = localStorage.getItem('flappy3-bird'); } catch (e) {}
+  const p = BIRD_PALETTES.find((x) => x.name === saved);
+  applyBirdPalette(p || BIRD_PALETTES[Math.floor(Math.random() * BIRD_PALETTES.length)]);
+}
 
 // ---------- pipes (pooled) ----------
 // shared materials — tinted by the day/night phase
@@ -881,7 +973,7 @@ async function showMiniBoard() {
         nm.textContent = s.name;
         const sc = document.createElement('span');
         sc.textContent = s.score;
-        li.append(rk, nm, sc);
+        li.append(rk, makeMiniBird(s.bird), nm, sc);
         miniBoardList.append(li);
       });
     }
@@ -909,6 +1001,24 @@ async function promptForName(score) {
   }
 }
 
+// Small CSS bird swatch for leaderboard rows. Colors arrive validated
+// from the server; anything invalid falls back to a neutral grey bird
+// (legacy entries stored before bird colors existed).
+const isHexColor = (s) => typeof s === 'string' && /^#[0-9a-fA-F]{6}$/.test(s);
+function makeMiniBird(bird) {
+  const el = document.createElement('span');
+  el.className = 'mini-bird';
+  const b = (bird && typeof bird === 'object') ? bird : null;
+  if (b && isHexColor(b.body)) {
+    el.style.setProperty('--c-body', b.body);
+    if (isHexColor(b.wing)) el.style.setProperty('--c-wing', b.wing);
+    if (isHexColor(b.beak)) el.style.setProperty('--c-beak', b.beak);
+  } else {
+    el.classList.add('unknown');
+  }
+  return el;
+}
+
 function renderBoard(scores, rank) {
   boardList.textContent = ''; // clear
   scores.forEach((s, i) => {
@@ -923,7 +1033,7 @@ function renderBoard(scores, rank) {
     const sc = document.createElement('span');
     sc.className = 'sc';
     sc.textContent = s.score;
-    li.append(rk, nm, sc);
+    li.append(rk, makeMiniBird(s.bird), nm, sc);
     boardList.append(li);
   });
   boardLabel.textContent = rank ? `Top 10 — you ranked #${rank}` : 'Top 10';
@@ -942,7 +1052,11 @@ async function submitScore() {
     const r = await fetch('/api/scores', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: name.slice(0, 20), score: core.score }),
+      body: JSON.stringify({
+        name: name.slice(0, 20),
+        score: core.score,
+        bird: { body: currentPalette.body, wing: currentPalette.wing, beak: currentPalette.beak },
+      }),
     });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(data.error || 'save failed');
@@ -1060,6 +1174,7 @@ function syncCamera() {
 
 // ---------- input ----------
 function startGame() {
+  applyPendingPalette(); // fly the bird rolled when the last game ended
   core.start();
   scoreEl.textContent = '0'; // core resets the value; the display needs the nudge too
   scoreEl.classList.remove('hidden'); // score appears once the first game starts
