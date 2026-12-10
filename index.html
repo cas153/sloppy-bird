@@ -6,7 +6,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Sloppy Bird — three.js</title>
+<title>Sloppy Bird</title>
 <style>
   :root { --ui: #fff; }
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -34,6 +34,17 @@
     overflow: hidden;
     border-radius: 10px;
     box-shadow: 0 14px 50px rgba(0,0,0,.5);
+  }
+  /* Portrait devices: the stage flips to a 3:4 (taller) shape instead of
+     4:3, filling the screen without rotating anything. The world view
+     grows taller to keep the guaranteed playfield width; the renderer
+     extends obstacles/stars to match (see resize/configurePipe). */
+  @media (orientation: portrait) {
+    #stage {
+      aspect-ratio: 3 / 4;
+      width: min(100vw, calc(100vh * 3 / 4));
+      width: min(100vw, calc(100dvh * 3 / 4));
+    }
   }
   #game {
     position: absolute; inset: 0; width: 100%; height: 100%; display: block;
@@ -89,6 +100,33 @@
     transition: transform .1s ease;
   }
   #score.pop { transform: scale(1.35); }
+
+  /* ---------- mini top-3 board (menu screen, bottom right) ---------- */
+  #miniBoard {
+    position: absolute;
+    right: 12px; bottom: 66px; /* stacked above the mute button */
+    z-index: 11;
+    background: rgba(0,0,0,.35);
+    border-radius: 10px;
+    padding: 8px 12px;
+    color: #fff;
+    pointer-events: none;
+    min-width: 140px;
+  }
+  #miniBoard .mb-title {
+    font-size: 11px; font-weight: 800; letter-spacing: 1.5px;
+    text-transform: uppercase; opacity: .8; margin-bottom: 4px;
+  }
+  #miniBoard ol { list-style: none; }
+  #miniBoard li {
+    display: flex; justify-content: space-between; gap: 10px;
+    font-size: 13px; font-weight: 700;
+    padding: 1px 0;
+  }
+  #miniBoard li .nm {
+    flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  #miniBoard .empty { font-size: 12px; font-weight: 700; opacity: .8; }
   #hint {
     margin-top: auto;
     margin-bottom: 9%;
@@ -236,11 +274,16 @@
       <h1>SLOPPY BIRD</h1>
       <div class="sub">Lovingly prompted with Qwen 4</div>
     </div>
-    <div id="score">0</div>
+    <div id="score" class="hidden">0</div>
     <div id="hint" class="overlay show">
       TAP / CLICK / SPACE to flap<br>
       avoid the pipes — don't hit the ground!
     </div>
+  </div>
+
+  <div id="miniBoard" class="hidden">
+    <div class="mb-title">Top 3</div>
+    <ol id="miniBoardList"></ol>
   </div>
 
   <div id="flash"></div>
@@ -303,6 +346,8 @@ const canvas   = document.getElementById('game');
 const scoreEl  = document.getElementById('score');
 const hintEl   = document.getElementById('hint');
 const titleEl  = document.getElementById('title');
+const miniBoard = document.getElementById('miniBoard');
+const miniBoardList = document.getElementById('miniBoardList');
 const cardEl   = document.getElementById('card');
 const finalEl  = document.getElementById('finalScore');
 const bestEl   = document.getElementById('bestScore');
@@ -632,7 +677,11 @@ function configurePipe(g, d) {
 
   // ----- ceiling stalactite -----
   if (d.topBot !== null) {
-    const ceil = T.CEIL_Y + 2;                    // extends past the top of the view
+    // extend past the top of the view — on tall (portrait) stages the
+    // camera shows more sky, so reach the actual camera top; the core's
+    // collision span is unchanged (the bird's ceiling clamp keeps it
+    // far below either limit)
+    const ceil = Math.max(T.CEIL_Y + 2, viewH / 2 + 1);
     const height = ceil - d.topBot;
     P.topBody.visible = true;
     P.topBody.scale.set(T.PIPE_W, height, 1);
@@ -709,7 +758,8 @@ const starGeo = new THREE.BufferGeometry();
   const pos = new Float32Array(STAR_COUNT * 3);
   for (let i = 0; i < STAR_COUNT; i++) {
     pos[i * 3]     = (Math.random() - 0.5) * 30;
-    pos[i * 3 + 1] = TUNING.GROUND_Y + 0.4 + Math.random() * 8;
+    // tall enough to cover portrait stages (viewH up to ~22)
+    pos[i * 3 + 1] = TUNING.GROUND_Y + 0.4 + Math.random() * 14;
     pos[i * 3 + 2] = -18;
   }
   starGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -807,6 +857,38 @@ function qualifiesForBoard(score, scores) {
   if (!(score > 0)) return false;
   if (scores.length < 10) return true;               // board not full yet
   return score > scores[scores.length - 1].score;    // beat the lowest slot
+}
+
+// Menu-screen mini board: top 3, bottom right. Only shown before the
+// first game starts; hidden by startGame(). Names via textContent.
+async function showMiniBoard() {
+  try {
+    const scores = await fetchScores();
+    if (core.state !== STATE.MENU) return; // game already started — skip
+    miniBoardList.textContent = '';
+    if (!scores.length) {
+      const li = document.createElement('li');
+      li.className = 'empty';
+      li.textContent = 'No scores yet — be the first!';
+      miniBoardList.append(li);
+    } else {
+      scores.slice(0, 3).forEach((s, i) => {
+        const li = document.createElement('li');
+        const rk = document.createElement('span');
+        rk.textContent = (i + 1) + '.';
+        const nm = document.createElement('span');
+        nm.className = 'nm';
+        nm.textContent = s.name;
+        const sc = document.createElement('span');
+        sc.textContent = s.score;
+        li.append(rk, nm, sc);
+        miniBoardList.append(li);
+      });
+    }
+    miniBoard.classList.remove('hidden');
+  } catch (e) {
+    // server unreachable (e.g. static preview) — skip the panel gracefully
+  }
 }
 
 async function promptForName(score) {
@@ -980,6 +1062,8 @@ function syncCamera() {
 function startGame() {
   core.start();
   scoreEl.textContent = '0'; // core resets the value; the display needs the nudge too
+  scoreEl.classList.remove('hidden'); // score appears once the first game starts
+  miniBoard.classList.add('hidden');
   hintEl.classList.remove('show');
   titleEl.classList.remove('show');
   cardEl.classList.remove('show');
@@ -1038,6 +1122,7 @@ function loop() {
 
 // ---------- boot ----------
 resize();
+showMiniBoard();
 loop();
 </script>
 </body>
