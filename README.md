@@ -24,8 +24,24 @@ docker run -p 3000:3000 flappy
 ```
 
 The image runs as a non-root user, exposes `/health` for probes, and shuts
-down gracefully on `SIGTERM`. Configure with `PORT`, `HOST`, `LOG_LEVEL` env
-vars.
+down gracefully on `SIGTERM`. Everything is configurable via env vars:
+
+| Env var | Default | Purpose |
+|---|---|---|
+| `PORT` | `3000` | listen port (the container healthcheck follows it) |
+| `HOST` | `0.0.0.0` | bind address |
+| `SCORES_FILE` | `/app/data/scores.json` (in image) | scoreboard save-file path |
+| `LOG_LEVEL` | `info` | pino log level |
+
+Custom port + persistent scores:
+
+```sh
+docker run -p 8080:8080 -e PORT=8080 -v flappy-scores:/app/data flappy
+```
+
+Bind mounts work too (`-v /host/path:/app/data`) — the in-container `node`
+user is uid 1000, so make sure the host path is writable by that uid, or use
+a named volume (recommended).
 
 three.js is loaded from a CDN via an import map, so the page needs internet
 access (or vendor `three.module.js` locally and update the import map).

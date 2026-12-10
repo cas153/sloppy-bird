@@ -22,7 +22,8 @@ ENV SCORES_FILE=/app/data/scores.json
 
 EXPOSE 3000
 
+# Healthcheck follows the PORT env var (shell form so ${PORT} expands)
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD wget -qO /dev/null http://127.0.0.1:3000/health || exit 1
+  CMD wget -qO /dev/null "http://127.0.0.1:${PORT:-3000}/health" || exit 1
 
 CMD ["node", "server.js"]
