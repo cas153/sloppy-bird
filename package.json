@@ -1,0 +1,18 @@
+{
+  "name": "flappy-microservice",
+  "version": "1.0.0",
+  "description": "Flappy Bird (three.js) served as a Fastify microservice",
+  "private": true,
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "fastify": "^5.2.0"
+  }
+}

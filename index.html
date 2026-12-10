@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Flappy Bird — three.js</title>
+<style>
+  :root { --ui: #fff; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: #14222b;               /* letterbox around the game frame */
+    touch-action: none;               /* stop scroll / pinch / double-tap zoom */
+    -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    display: grid;
+    place-items: center;
+  }
+  /* ---------- bounded game stage (fixed 4:3 aspect) ---------- */
+  #stage {
+    position: relative;
+    aspect-ratio: 4 / 3;
+    width: min(100vw, calc(100vh * 4 / 3));
+    width: min(100vw, calc(100dvh * 4 / 3));
+    max-width: 100vw;
+    max-height: 100vh;
+    max-height: 100dvh;
+    overflow: hidden;
+    border-radius: 10px;
+    box-shadow: 0 14px 50px rgba(0,0,0,.5);
+  }
+  #game {
+    position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+    transition: filter .9s ease; /* GTA-style death: desaturate the scene */
+  }
+  #game.wasted { filter: grayscale(1) brightness(.82) contrast(1.06); }
+
+  /* ---------- WASTED overlay ---------- */
+  #vignette {
+    position: absolute; inset: 0;
+    pointer-events: none; z-index: 12;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,0) 38%, rgba(0,0,0,.6) 100%);
+    opacity: 0; transition: opacity 1.1s ease;
+  }
+  #vignette.show { opacity: 1; }
+  #wasted {
+    position: absolute; inset: 0;
+    display: grid; place-items: center;
+    pointer-events: none; z-index: 18;
+  }
+  #wasted span {
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-weight: 900;
+    font-size: clamp(44px, 13vmin, 120px);
+    letter-spacing: .06em;
+    color: #e81c1c;
+    text-shadow: 0 0 30px rgba(120,0,0,.9), 0 3px 2px rgba(0,0,0,.55);
+    opacity: 0;
+    transform: scale(1.8);
+  }
+  #wasted.show span { animation: wastedIn 1.1s cubic-bezier(.16,1.3,.35,1) forwards; }
+  @keyframes wastedIn {
+    0%   { opacity: 0; transform: scale(1.8); }
+    60%  { opacity: 1; }
+    100% { opacity: 1; transform: scale(1); }
+  }
+
+  /* ---------- HUD ---------- */
+  #hud {
+    position: absolute; inset: 0;
+    pointer-events: none;
+    display: flex; flex-direction: column;
+    align-items: center;
+    color: var(--ui);
+    z-index: 10;
+  }
+  #score {
+    margin-top: 5%;
+    font-size: clamp(34px, 8vmin, 72px);
+    font-weight: 900;
+    letter-spacing: 2px;
+    text-shadow: 0 4px 0 rgba(0,0,0,.35), 0 0 18px rgba(0,0,0,.15);
+    transition: transform .1s ease;
+  }
+  #score.pop { transform: scale(1.35); }
+  #hint {
+    margin-top: auto;
+    margin-bottom: 9%;
+    font-size: clamp(13px, 2.4vmin, 20px);
+    font-weight: 700;
+    text-align: center;
+    line-height: 1.55;
+    text-shadow: 0 2px 0 rgba(0,0,0,.35);
+    opacity: .95;
+  }
+  .overlay { display: none; }
+  .overlay.show { display: block; }
+
+  /* ---------- Game over card ---------- */
+  #card {
+    position: absolute; left: 50%; top: 50%;
+    transform: translate(-50%, -50%) scale(.8);
+    background: #ded895;
+    border: 4px solid #553847;
+    border-radius: 14px;
+    padding: 22px 34px 26px;
+    text-align: center;
+    color: #553847;
+    box-shadow: 0 10px 0 rgba(0,0,0,.25), inset 0 3px 0 rgba(255,255,255,.5);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 20;
+    transition: opacity .18s ease, transform .18s cubic-bezier(.34,1.56,.64,1);
+    min-width: min(320px, 82%);
+  }
+  #card.show { opacity: 1; transform: translate(-50%, -50%) scale(1); pointer-events: auto; }
+  #card h2 {
+    font-size: clamp(26px, 5vmin, 40px);
+    font-weight: 900; letter-spacing: 1px; margin-bottom: 12px;
+    text-transform: uppercase;
+  }
+  #card .row { display: flex; justify-content: space-around; gap: 26px; margin-bottom: 16px; }
+  #card .label { font-size: 13px; font-weight: 700; opacity: .75; text-transform: uppercase; }
+  #card .val { font-size: clamp(24px, 4.5vmin, 34px); font-weight: 900; }
+  #card .medal { font-size: 34px; line-height: 1; margin-bottom: 4px; }
+  #restart {
+    font: inherit; font-weight: 800; font-size: clamp(16px, 3vmin, 20px);
+    color: #fff; background: #5bb03f;
+    border: 0; border-radius: 10px;
+    padding: 12px 30px;
+    box-shadow: 0 5px 0 #2f7a1f;
+    cursor: pointer;
+  }
+  #restart:active { transform: translateY(4px); box-shadow: 0 1px 0 #2f7a1f; }
+  #card .tapnote { margin-top: 10px; font-size: 13px; font-weight: 700; opacity: .6; }
+
+  /* ---------- Mute ---------- */
+  #mute {
+    position: absolute; right: 12px; bottom: 12px;
+    z-index: 30;
+    background: rgba(0,0,0,.28);
+    color: #fff; border: 0; border-radius: 50%;
+    width: 44px; height: 44px;
+    font-size: 20px; line-height: 1;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  #flash {
+    position: absolute; inset: 0; background: #fff;
+    opacity: 0; pointer-events: none; z-index: 15;
+  }
+  #err {
+    position: fixed; inset: 0; display: none;
+    place-items: center; color: #fff; text-align: center;
+    padding: 24px; font-size: 16px; z-index: 50;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game"></canvas>
+
+  <div id="hud">
+    <div id="score">0</div>
+    <div id="hint" class="overlay show">
+      TAP / CLICK / SPACE to flap<br>
+      avoid the pipes — don't hit the ground!
+    </div>
+  </div>
+
+  <div id="flash"></div>
+  <div id="vignette"></div>
+  <div id="wasted"><span>WASTED</span></div>
+
+  <div id="card">
+    <div class="medal" id="medal"></div>
+    <h2>Game Over</h2>
+    <div class="row">
+      <div><div class="label">Score</div><div class="val" id="finalScore">0</div></div>
+      <div><div class="label">Best</div><div class="val" id="bestScore">0</div></div>
+    </div>
+    <button id="restart">Play Again</button>
+    <div class="tapnote">or tap anywhere</div>
+  </div>
+
+  <button id="mute" title="Toggle sound">🔊</button>
+</div>
+
+<div id="err">Sorry — WebGL could not be started in this browser.</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { GameCore, TUNING, STATE, hexToRgb } from './core.js';
+
+/* ============================================================
+   FLAPPY BIRD — rendering layer (three.js view over core.js)
+   ------------------------------------------------------------
+   All gameplay logic lives in core.js (headless, tested by the
+   Node suite). This file only:
+     - builds the three.js scene (textures, meshes, parallax)
+     - steps the core and syncs meshes from core state
+     - handles DOM, input, audio, and the WASTED effects
+
+   Flat 2D look: unlit MeshBasicMaterial planes with canvas
+   textures, layered on z for parallax. Pooled obstacles,
+   shared materials, capped DPR, clamped delta-time.
+   ============================================================ */
+
+// ---------- dom ----------
+const stage    = document.getElementById('stage');
+const canvas   = document.getElementById('game');
+const scoreEl  = document.getElementById('score');
+const hintEl   = document.getElementById('hint');
+const cardEl   = document.getElementById('card');
+const finalEl  = document.getElementById('finalScore');
+const bestEl   = document.getElementById('bestScore');
+const medalEl  = document.getElementById('medal');
+const flashEl  = document.getElementById('flash');
+const vignetteEl = document.getElementById('vignette');
+const wastedEl = document.getElementById('wasted');
+const muteBtn  = document.getElementById('mute');
+const restartB = document.getElementById('restart');
+
+// ---------- game core (headless simulation) ----------
+const core = new GameCore();
+core.onFlap = () => sfx.flap();
+core.onScore = (score) => {
+  scoreEl.textContent = score;
+  sfx.score();
+  scoreEl.classList.add('pop');
+  setTimeout(() => scoreEl.classList.remove('pop'), 110);
+};
+core.onDie = (score) => {
+  sfx.hit();
+  // GTA-style: scene goes monochrome, vignette closes in, WASTED slams in
+  canvas.classList.add('wasted');
+  vignetteEl.classList.add('show');
+  wastedEl.classList.add('show');
+  flashEl.style.transition = 'none';
+  flashEl.style.opacity = '0.7';
+  requestAnimationFrame(() => {
+    flashEl.style.transition = 'opacity .35s ease';
+    flashEl.style.opacity = '0';
+  });
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem('flappy3-best', String(best)); } catch (e) {}
+  }
+  finalEl.textContent = score;
+  bestEl.textContent = best;
+  medalEl.textContent =
+    score >= 40 ? '🏆' : score >= 20 ? '🥇' : score >= 10 ? '🥈' : score >= 5 ? '🥉' : '';
+  // let WASTED breathe before the score card slides in
+  setTimeout(() => cardEl.classList.add('show'), 1700);
+};
+
+// ---------- renderer / scene / camera ----------
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+} catch (e) {
+  document.getElementById('err').style.display = 'grid';
+  throw e;
+}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); // cap DPR for mobile GPUs
+
+const scene  = new THREE.Scene();
+scene.background = new THREE.Color(0x4ec0ca);
+
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+camera.position.z = 10;
+
+let viewW = 13.33, viewH = TUNING.VIEW_H;
+
+function resize() {
+  // size to the fixed-aspect game stage, not the browser window
+  const w = stage.clientWidth, h = stage.clientHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  const aspect = w / h;
+  // Guarantee a minimum horizontal playfield so 2-3 obstacles stay visible.
+  viewH = Math.min(TUNING.MAX_VIEW_H, Math.max(TUNING.VIEW_H, TUNING.MIN_VIEW_W / aspect));
+  viewW = viewH * aspect;
+  camera.left   = -viewW / 2;
+  camera.right  =  viewW / 2;
+  camera.top    =  viewH / 2;
+  camera.bottom = -viewH / 2;
+  camera.updateProjectionMatrix();
+  core.setViewW(viewW);
+  sky.scale.set(viewW + 4, viewH + 4, 1);
+  ground.scale.x = (viewW + 4) / 2; // base plane is 2 units wide
+  dirt.scale.x = (viewW + 4) / 2;
+  groundTex.repeat.set((viewW + 4) / 2, 1); // one tile = 2 world units
+}
+if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(stage);
+window.addEventListener('resize', resize);
+
+// ---------- helpers: canvas textures ----------
+function canvasTexture(w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// ---------- phase-driven material tinting ----------
+const tintables = []; // { mat, base, lit? } — multiplied by the phase tint
+function tintable(mat) { tintables.push({ mat, base: mat.color.clone() }); return mat; }
+const _tintCol = new THREE.Color();
+const _warm = new THREE.Color(1.0, 0.95, 0.78); // flashlight colour temperature
+
+// sky gradient (canvas redrawn while phases transition)
+const skyCanvas = document.createElement('canvas');
+skyCanvas.width = 2; skyCanvas.height = 256;
+const skyCtx = skyCanvas.getContext('2d');
+const skyTex = new THREE.CanvasTexture(skyCanvas);
+skyTex.colorSpace = THREE.SRGBColorSpace;
+const css = (c) => `rgb(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)})`;
+function drawSky(top, bot) {
+  const grad = skyCtx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, css(top));
+  grad.addColorStop(0.62, css({
+    r: top.r + (bot.r - top.r) * 0.6,
+    g: top.g + (bot.g - top.g) * 0.6,
+    b: top.b + (bot.b - top.b) * 0.6,
+  }));
+  grad.addColorStop(1, css(bot));
+  skyCtx.fillStyle = grad;
+  skyCtx.fillRect(0, 0, 2, 256);
+}
+drawSky(hexToRgb(0x5ecbe0), hexToRgb(0xe8f9d9));
+
+// cloud texture (soft feathered blobs — no hard raster edges)
+const cloudTex = canvasTexture(256, 128, (g) => {
+  const blob = (x, y, r, a) => {
+    // radial gradient: solid-ish core fading to fully transparent rim
+    const grad = g.createRadialGradient(x, y - r * 0.15, r * 0.2, x, y, r);
+    grad.addColorStop(0, `rgba(255,255,255,${a})`);
+    grad.addColorStop(0.65, `rgba(255,255,255,${(a * 0.6).toFixed(3)})`);
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+  };
+  // fluffy cluster: smaller side puffs, big soft centre
+  blob(70, 84, 30, 0.75);
+  blob(190, 86, 26, 0.75);
+  blob(100, 70, 38, 0.9);
+  blob(150, 64, 44, 0.95);
+  blob(128, 88, 34, 0.85);
+});
+
+// ground texture (grass + diagonal dirt stripes), repeats horizontally
+const groundTex = canvasTexture(128, 64, (g) => {
+  g.fillStyle = '#ded895'; g.fillRect(0, 0, 128, 64);
+  g.fillStyle = '#d0c476';
+  for (let x = -64; x < 192; x += 32) {          // diagonal stripes
+    g.beginPath();
+    g.moveTo(x, 64); g.lineTo(x + 16, 64); g.lineTo(x + 48, 14); g.lineTo(x + 32, 14);
+    g.closePath(); g.fill();
+  }
+  g.fillStyle = '#7ec850'; g.fillRect(0, 0, 128, 14);   // grass
+  g.fillStyle = '#5aa73a'; g.fillRect(0, 12, 128, 4);   // grass shade
+});
+groundTex.wrapS = groundTex.wrapT = THREE.RepeatWrapping;
+groundTex.magFilter = THREE.NearestFilter;
+groundTex.repeat.set(1, 1);
+
+// ---------- world meshes ----------
+const sky = new THREE.Mesh(
+  new THREE.PlaneGeometry(2, 2),
+  new THREE.MeshBasicMaterial({ map: skyTex, depthWrite: false })
+);
+sky.position.z = -20;
+scene.add(sky);
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(2, 1.8),
+  tintable(new THREE.MeshBasicMaterial({ map: groundTex }))
+);
+ground.position.set(0, TUNING.GROUND_Y - 0.9, -5);
+scene.add(ground);
+
+// solid dirt below the textured strip, so tall (portrait) views stay covered
+const dirt = new THREE.Mesh(
+  new THREE.PlaneGeometry(2, 40),
+  tintable(new THREE.MeshBasicMaterial({ color: 0xcfc070 }))
+);
+dirt.position.set(0, TUNING.GROUND_Y - 1.8 - 20, -5.1);
+scene.add(dirt);
+
+// ---------- bird ----------
+function makeBird() {
+  const g = new THREE.Group();
+  const mat = (c) => new THREE.MeshBasicMaterial({ color: c });
+
+  const body = new THREE.Mesh(new THREE.CircleGeometry(TUNING.BIRD_R, 28), mat(0xffd23f));
+  g.add(body);
+
+  const belly = new THREE.Mesh(new THREE.CircleGeometry(TUNING.BIRD_R * 0.62, 24), mat(0xfff0b3));
+  belly.position.set(0.06, -0.12, 0.01);
+  belly.scale.set(1.15, 0.8, 1);
+  g.add(belly);
+
+  const wing = new THREE.Mesh(new THREE.CircleGeometry(TUNING.BIRD_R * 0.5, 20), mat(0xf5a623));
+  wing.position.set(-0.16, -0.02, 0.02);
+  wing.scale.set(1.35, 0.75, 1);
+  g.add(wing);
+
+  const eye = new THREE.Mesh(new THREE.CircleGeometry(0.13, 18), mat(0xffffff));
+  eye.position.set(0.2, 0.16, 0.02);
+  g.add(eye);
+  const pupil = new THREE.Mesh(new THREE.CircleGeometry(0.06, 14), mat(0x222222));
+  pupil.position.set(0.25, 0.17, 0.03);
+  g.add(pupil);
+
+  const beak = new THREE.Mesh(new THREE.CircleGeometry(0.14, 3), mat(0xf2762e));
+  beak.position.set(0.44, -0.02, 0.02);
+  beak.rotation.z = Math.PI;      // triangle points right
+  beak.scale.set(1.25, 0.9, 1);
+  g.add(beak);
+
+  // X eye — revealed when the bird lands on the ground
+  const xEye = new THREE.Group();
+  const xMat = mat(0x222222);
+  const strokeGeo = new THREE.PlaneGeometry(0.055, 0.36);
+  const s1 = new THREE.Mesh(strokeGeo, xMat); s1.rotation.z = Math.PI / 4;
+  const s2 = new THREE.Mesh(strokeGeo, xMat); s2.rotation.z = -Math.PI / 4;
+  xEye.add(s1); xEye.add(s2);
+  xEye.position.set(0.21, 0.16, 0.05);
+  xEye.visible = false;
+  g.add(xEye);
+
+  g.userData.wing = wing;
+  g.userData.pupil = pupil;
+  g.userData.xEye = xEye;
+  return g;
+}
+const bird = makeBird();
+bird.position.z = 5;
+scene.add(bird);
+// bird materials get phase tint AND flashlight illumination (lit: true)
+bird.traverse((o) => {
+  if (o.isMesh) tintables.push({ mat: o.material, base: o.material.color.clone(), lit: true });
+});
+
+// ---------- pipes (pooled) ----------
+// shared materials — tinted by the day/night phase
+const pipeBodyMat  = tintable(new THREE.MeshBasicMaterial({ color: 0x5fb944 }));
+const pipeCapMat   = tintable(new THREE.MeshBasicMaterial({ color: 0x4da237 }));
+const pipeRimMat   = tintable(new THREE.MeshBasicMaterial({ color: 0x2f7a1f }));
+const pipeShineMat = tintable(new THREE.MeshBasicMaterial({ color: 0x8fd46f }));
+
+// flashlight beams emitted from the open ends of obstacles (night-time).
+// Additive cone texture: narrow & bright at the source, wide & faint far out.
+const beamTex = canvasTexture(128, 256, (g) => {
+  const trap = (wTop, wBot, alpha) => {
+    const grad = g.createLinearGradient(0, 256, 0, 0);
+    grad.addColorStop(0, `rgba(255,250,205,${alpha})`);
+    grad.addColorStop(0.6, `rgba(255,246,190,${alpha * 0.4})`);
+    grad.addColorStop(1, 'rgba(255,246,190,0)');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.moveTo(64 - wBot / 2, 256);
+    g.lineTo(64 + wBot / 2, 256);
+    g.lineTo(64 + wTop / 2, 0);
+    g.lineTo(64 - wTop / 2, 0);
+    g.closePath();
+    g.fill();
+  };
+  trap(124, 64, 0.10); // wide soft halo
+  trap(108, 56, 0.22);
+  trap(88, 48, 0.5);   // bright core
+});
+const pipeBeamMat = new THREE.MeshBasicMaterial({
+  map: beamTex, transparent: true, blending: THREE.AdditiveBlending,
+  depthWrite: false, side: THREE.DoubleSide, opacity: 0,
+});
+
+function makePipe() {
+  const g = new THREE.Group();
+
+  const unit = new THREE.PlaneGeometry(1, 1); // scaled per use
+
+  const parts = {};
+  for (const key of ['topBody', 'topCap', 'topRim', 'topShine', 'beamDown',
+                     'botBody', 'botCap', 'botRim', 'botShine', 'beamUp']) {
+    let m;
+    if (key.endsWith('Body')) m = new THREE.Mesh(unit, pipeBodyMat);
+    else if (key.endsWith('Cap')) m = new THREE.Mesh(unit, pipeCapMat);
+    else if (key.endsWith('Rim')) m = new THREE.Mesh(unit, pipeRimMat);
+    else if (key.startsWith('beam')) m = new THREE.Mesh(unit, pipeBeamMat);
+    else m = new THREE.Mesh(unit, pipeShineMat);
+    g.add(m); parts[key] = m;
+  }
+  g.userData.parts = parts;
+  g.visible = false;
+  scene.add(g);
+  return g;
+}
+
+// Position a pipe group from core pipe data (plain geometry, no logic).
+function configurePipe(g, d) {
+  const P = g.userData.parts;
+  const T = TUNING;
+
+  // ----- ground pillar -----
+  if (d.botTop !== null) {
+    const yBottom = T.GROUND_Y - 1;               // planted below the grass line
+    const height = d.botTop - yBottom;
+    P.botBody.visible = true;
+    P.botBody.scale.set(T.PIPE_W, height, 1);
+    P.botBody.position.set(0, yBottom + height / 2, 0);
+    P.botCap.visible = true;
+    P.botCap.scale.set(T.PIPE_W + 0.34, 0.46, 1);
+    P.botCap.position.set(0, d.botTop + 0.23, 0.01);
+    P.botRim.visible = true;
+    P.botRim.scale.set(T.PIPE_W + 0.34, 0.1, 1);
+    P.botRim.position.set(0, d.botTop - 0.05, 0.02);
+    P.botShine.visible = true;
+    P.botShine.scale.set(0.22, height * 0.96, 1);
+    P.botShine.position.set(-T.PIPE_W / 2 + 0.28, yBottom + height / 2, 0.01);
+  } else {
+    P.botBody.visible = P.botCap.visible = P.botRim.visible = P.botShine.visible = false;
+  }
+
+  // ----- ceiling stalactite -----
+  if (d.topBot !== null) {
+    const ceil = T.CEIL_Y + 2;                    // extends past the top of the view
+    const height = ceil - d.topBot;
+    P.topBody.visible = true;
+    P.topBody.scale.set(T.PIPE_W, height, 1);
+    P.topBody.position.set(0, d.topBot + height / 2, 0);
+    P.topCap.visible = true;
+    P.topCap.scale.set(T.PIPE_W + 0.34, 0.46, 1);
+    P.topCap.position.set(0, d.topBot - 0.23, 0.01);
+    P.topRim.visible = true;
+    P.topRim.scale.set(T.PIPE_W + 0.34, 0.1, 1);
+    P.topRim.position.set(0, d.topBot + 0.05, 0.02);
+    P.topShine.visible = true;
+    P.topShine.scale.set(0.22, height * 0.96, 1);
+    P.topShine.position.set(-T.PIPE_W / 2 + 0.28, d.topBot + height / 2, 0.01);
+  } else {
+    P.topBody.visible = P.topCap.visible = P.topRim.visible = P.topShine.visible = false;
+  }
+
+  // ----- flashlight beams -----
+  // paired beams each cover just past the gap's midpoint and stay narrow,
+  // so the two cones blend softly at the centre instead of crossing in an X
+  const beamW = d.mode === 'pair' ? T.PIPE_W * 1.6 : T.PIPE_W * 1.9;
+  if (d.beamUp) {
+    P.beamUp.visible = true;
+    P.beamUp.scale.set(beamW, d.beamUp.len, 1);
+    P.beamUp.position.set(0, d.botTop + d.beamUp.len / 2, 0.04);
+    P.beamUp.rotation.z = 0; // texture: narrow end at the source (bottom)
+  } else P.beamUp.visible = false;
+  if (d.beamDown) {
+    P.beamDown.visible = true;
+    P.beamDown.scale.set(beamW, d.beamDown.len, 1);
+    P.beamDown.position.set(0, d.topBot - d.beamDown.len / 2, 0.04);
+    P.beamDown.rotation.z = Math.PI; // flip: narrow end at the source (top)
+  } else P.beamDown.visible = false;
+
+  g.position.x = d.x;
+  g.visible = true;
+}
+
+// Mirror core.pipes into a growing pool of groups each frame.
+const pipeGroups = [];
+function syncPipes() {
+  while (pipeGroups.length < core.pipes.length) pipeGroups.push(makePipe());
+  for (let i = 0; i < pipeGroups.length; i++) {
+    if (i < core.pipes.length) configurePipe(pipeGroups[i], core.pipes[i]);
+    else pipeGroups[i].visible = false;
+  }
+}
+
+// ---------- clouds (pooled, parallax) ----------
+const cloudMat = tintable(new THREE.MeshBasicMaterial({ map: cloudTex, transparent: true, depthWrite: false }));
+const cloudGeo = new THREE.PlaneGeometry(3.4, 1.7);
+const clouds = [];
+for (let i = 0; i < 7; i++) {
+  const m = new THREE.Mesh(cloudGeo, cloudMat);
+  m.position.z = -10;
+  m.userData.factor = 0.18 + Math.random() * 0.14;
+  resetCloud(m, true);
+  scene.add(m);
+  clouds.push(m);
+}
+function resetCloud(m, anywhere) {
+  m.position.x = anywhere
+    ? -viewW / 2 + Math.random() * viewW
+    : viewW / 2 + 1 + Math.random() * 4;
+  m.position.y = -0.5 + Math.random() * (viewH / 2 + 0.2);
+  const s = 0.6 + Math.random() * 0.9;
+  m.scale.set(s, s, 1);
+}
+
+// ---------- stars & moon (night only) ----------
+const STAR_COUNT = 150;
+const starGeo = new THREE.BufferGeometry();
+{
+  const pos = new Float32Array(STAR_COUNT * 3);
+  for (let i = 0; i < STAR_COUNT; i++) {
+    pos[i * 3]     = (Math.random() - 0.5) * 30;
+    pos[i * 3 + 1] = TUNING.GROUND_Y + 0.4 + Math.random() * 8;
+    pos[i * 3 + 2] = -18;
+  }
+  starGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+}
+const starMat = new THREE.PointsMaterial({
+  color: 0xf5f7ff, size: 0.1, transparent: true, opacity: 0, depthWrite: false,
+});
+const stars = new THREE.Points(starGeo, starMat);
+stars.visible = false;
+scene.add(stars);
+
+const moonGlowTex = canvasTexture(128, 128, (g) => {
+  const grad = g.createRadialGradient(64, 64, 8, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,252,214,.85)');
+  grad.addColorStop(0.35, 'rgba(255,250,200,.25)');
+  grad.addColorStop(1, 'rgba(255,250,200,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+});
+const moon = new THREE.Group();
+moon.position.set(viewW / 2 + 3, 3, -14); // far layer: slowest parallax
+const moonDiscMat = new THREE.MeshBasicMaterial({ color: 0xf7f3d0, transparent: true, opacity: 0 });
+const moonCraterMat = new THREE.MeshBasicMaterial({ color: 0xe4dfb4, transparent: true, opacity: 0 });
+const moonGlowMat = new THREE.MeshBasicMaterial({
+  map: moonGlowTex, transparent: true, opacity: 0,
+  blending: THREE.AdditiveBlending, depthWrite: false,
+});
+moon.add(new THREE.Mesh(new THREE.CircleGeometry(0.85, 32), moonDiscMat));
+for (const [cx, cy, r] of [[-0.25, 0.15, 0.16], [0.2, -0.25, 0.12], [0.15, 0.32, 0.09]]) {
+  const crater = new THREE.Mesh(new THREE.CircleGeometry(r, 16), moonCraterMat);
+  crater.position.set(cx, cy, 0.01);
+  moon.add(crater);
+}
+const moonGlow = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6), moonGlowMat);
+moonGlow.position.z = -0.01;
+moon.add(moonGlow);
+moon.visible = false;
+scene.add(moon);
+
+// ---------- audio (tiny WebAudio blips) ----------
+let actx = null, muted = false;
+function audio() {
+  if (!actx) {
+    try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* no audio */ }
+  }
+  if (actx && actx.state === 'suspended') actx.resume();
+  return actx;
+}
+function blip(freq, dur, type = 'square', vol = 0.05, slideTo = 0) {
+  const ctx = audio();
+  if (!ctx || muted) return;
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.frequency.value = freq;
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, ctx.currentTime + dur);
+  g.gain.setValueAtTime(vol, ctx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
+  o.connect(g).connect(ctx.destination);
+  o.start(); o.stop(ctx.currentTime + dur);
+}
+const sfx = {
+  flap:  () => blip(620, 0.07, 'triangle', 0.06, 880),
+  score: () => { blip(880, 0.08, 'square', 0.045); setTimeout(() => blip(1320, 0.1, 'square', 0.045), 70); },
+  hit:   () => blip(220, 0.25, 'sawtooth', 0.08, 60),
+};
+muteBtn.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  muted = !muted;
+  muteBtn.textContent = muted ? '🔇' : '🔊';
+});
+
+// ---------- best score ----------
+let best = 0;
+try { best = parseInt(localStorage.getItem('flappy3-best') || '0', 10) || 0; } catch (e) {}
+bestEl.textContent = best;
+
+// ---------- view sync ----------
+let lastSkyTop = '', lastSkyBot = '';
+
+function renderPhase() {
+  const c = core.cur;
+
+  // world tint (pipes, ground, clouds, bird…) + flashlight-lit bird
+  _tintCol.setRGB(c.tint.r, c.tint.g, c.tint.b, THREE.SRGBColorSpace);
+  for (const t of tintables) {
+    t.mat.color.copy(t.base).multiply(_tintCol);
+    if (t.lit && core.birdLight > 0.01) {
+      // additive warm light keeps the bird's natural hue — it brightens
+      // like it's being lit, instead of washing out to white
+      const li = core.birdLight * 0.95;
+      t.mat.color.r += t.base.r * _warm.r * li;
+      t.mat.color.g += t.base.g * _warm.g * li;
+      t.mat.color.b += t.base.b * _warm.b * li;
+    }
+  }
+  pipeBeamMat.opacity = c.beam;
+
+  // stars twinkle gently
+  starMat.opacity = c.star * (0.8 + 0.2 * Math.sin(core.elapsed * 2.1));
+  stars.visible = c.star > 0.02;
+
+  // moon fades with the phase
+  moonDiscMat.opacity = c.moon;
+  moonCraterMat.opacity = c.moon;
+  moonGlowMat.opacity = c.moon * 0.9;
+  moon.visible = c.moon > 0.02;
+
+  // redraw sky gradient only while colours are actually changing
+  const top = css(c.skyTop), bot = css(c.skyBot);
+  if (top !== lastSkyTop || bot !== lastSkyBot) {
+    lastSkyTop = top; lastSkyBot = bot;
+    drawSky(c.skyTop, c.skyBot);
+    skyTex.needsUpdate = true;
+  }
+}
+
+function syncBird() {
+  bird.position.x = core.birdX;
+  bird.position.y = core.birdY;
+  bird.rotation.z = core.birdRot;
+
+  // wing animation (visual oscillation; the core owns the flap impulse)
+  const flapAmp = core.state === STATE.DEAD ? 0 : (0.35 + core.wingT * 1.1);
+  bird.userData.wing.position.y = -0.02 + Math.sin(performance.now() * 0.004) * 0.03;
+  bird.userData.wing.scale.y = 0.75 + Math.sin(performance.now() * 0.02 * (1 + core.wingT * 6)) * 0.12 * flapAmp;
+
+  // cartoon death pose: X eye once landed
+  const deadLanded = core.state === STATE.DEAD && core.landed;
+  bird.userData.pupil.visible = !deadLanded;
+  bird.userData.xEye.visible = deadLanded;
+}
+
+function syncWorld(dt) {
+  if (core.state === STATE.MENU) {
+    // slow ambient scroll behind the menu
+    groundTex.offset.x += (TUNING.BASE_SPEED * 0.35) * dt / 2;
+    for (const c of clouds) {
+      c.position.x -= TUNING.BASE_SPEED * c.userData.factor * dt;
+      if (c.position.x < -viewW / 2 - 3) resetCloud(c, false);
+    }
+    return;
+  }
+  groundTex.offset.x += core.dx / 2;
+  const slow = core.state === STATE.DEAD ? 0.2 : 1; // world eases when dead, freezes on landing
+  for (const c of clouds) {
+    c.position.x -= core.dx * c.userData.factor * slow;
+    if (c.position.x < -viewW / 2 - 3) resetCloud(c, false);
+  }
+  // moon: farthest layer, slowest parallax drift
+  if (moon.visible) {
+    moon.position.x -= core.dx * 0.08 * slow;
+    if (moon.position.x < -viewW / 2 - 4) {
+      moon.position.x = viewW / 2 + 4 + Math.random() * 6;
+      moon.position.y = 2 + Math.random() * 2.2;
+    }
+  }
+}
+
+function syncCamera() {
+  if (core.shake > 0) {
+    camera.position.x = (Math.random() - 0.5) * core.shake * 0.5;
+    camera.position.y = (Math.random() - 0.5) * core.shake * 0.5;
+  } else {
+    camera.position.x = 0;
+    camera.position.y = 0;
+  }
+}
+
+// ---------- input ----------
+function startGame() {
+  core.start();
+  scoreEl.textContent = '0'; // core resets the value; the display needs the nudge too
+  hintEl.classList.remove('show');
+  cardEl.classList.remove('show');
+  canvas.classList.remove('wasted');
+  vignetteEl.classList.remove('show');
+  wastedEl.classList.remove('show');
+}
+
+function primaryInput() {
+  audio(); // unlock on first gesture
+  if (core.state === STATE.MENU) startGame();
+  else if (core.state === STATE.PLAY) core.flap();
+  else if (core.state === STATE.DEAD && core.deadTimer > 0.6 && !cardEl.contains(document.activeElement)) {
+    // restart via tap anywhere (button has its own handler)
+    if (cardEl.classList.contains('show')) startGame();
+  }
+}
+window.addEventListener('pointerdown', primaryInput);
+restartB.addEventListener('pointerdown', (e) => { e.stopPropagation(); startGame(); });
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+    e.preventDefault();
+    primaryInput();
+  } else if (e.code === 'KeyM') {
+    muted = !muted;
+    muteBtn.textContent = muted ? '🔇' : '🔊';
+  }
+});
+
+// pause-friendly: ignore huge deltas after tab was hidden
+let hidden = false;
+document.addEventListener('visibilitychange', () => {
+  hidden = document.hidden;
+  clock.getDelta(); // flush accumulated time
+});
+
+// ---------- main loop ----------
+const clock = new THREE.Clock();
+
+function loop() {
+  requestAnimationFrame(loop);
+  if (hidden) { clock.getDelta(); return; }
+  const dt = Math.min(clock.getDelta(), 1 / 30); // clamp to avoid tunneling / physics jumps
+  core.update(dt);
+  renderPhase();
+  syncBird();
+  syncPipes();
+  syncWorld(dt);
+  syncCamera();
+  renderer.render(scene, camera);
+}
+
+// ---------- boot ----------
+resize();
+loop();
+</script>
+</body>
+</html>
