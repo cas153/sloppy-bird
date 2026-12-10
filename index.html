@@ -6,7 +6,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Flappy Bird — three.js</title>
+<title>Sloppy Bird — three.js</title>
 <style>
   :root { --ui: #fff; }
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -102,6 +102,35 @@
   .overlay { display: none; }
   .overlay.show { display: block; }
 
+  /* ---------- game title (menu screen) ---------- */
+  #title {
+    position: absolute;
+    left: 50%; top: 36%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    pointer-events: none;
+  }
+  #title h1 {
+    font-size: clamp(40px, 10vmin, 92px);
+    font-weight: 900;
+    letter-spacing: 3px;
+    color: #ffd23f; /* the bird's own yellow */
+    text-shadow: 0 5px 0 rgba(0,0,0,.35), 0 0 26px rgba(0,0,0,.25);
+    animation: titleBob 2.4s ease-in-out infinite;
+  }
+  #title .sub {
+    margin-top: 6px;
+    font-size: clamp(12px, 2vmin, 17px);
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-shadow: 0 2px 0 rgba(0,0,0,.35);
+    opacity: .9;
+  }
+  @keyframes titleBob {
+    0%, 100% { transform: rotate(-3deg) translateY(0); }
+    50%      { transform: rotate(-3deg) translateY(-9px); }
+  }
+
   /* ---------- Game over card ---------- */
   #card {
     position: absolute; left: 50%; top: 50%;
@@ -140,6 +169,41 @@
   #restart:active { transform: translateY(4px); box-shadow: 0 1px 0 #2f7a1f; }
   #card .tapnote { margin-top: 10px; font-size: 13px; font-weight: 700; opacity: .6; }
 
+  /* ---------- scoreboard ---------- */
+  .hidden { display: none; }
+  #card { max-height: 92%; overflow-y: auto; }
+  #submitRow { margin-bottom: 14px; }
+  #nameRow { display: flex; gap: 8px; margin-top: 8px; }
+  #nameInput {
+    flex: 1; min-width: 0;
+    font: inherit; font-weight: 800; font-size: clamp(15px, 2.6vmin, 18px);
+    color: #553847; background: #fffdf0;
+    border: 3px solid #553847; border-radius: 8px;
+    padding: 8px 10px;
+  }
+  #nameInput:focus { outline: none; border-color: #8a6478; }
+  #saveScore {
+    font: inherit; font-weight: 800; font-size: clamp(14px, 2.4vmin, 17px);
+    color: #fff; background: #5bb03f;
+    border: 0; border-radius: 8px;
+    padding: 8px 16px;
+    box-shadow: 0 4px 0 #2f7a1f;
+    cursor: pointer;
+  }
+  #saveScore:active { transform: translateY(3px); box-shadow: 0 1px 0 #2f7a1f; }
+  #saveScore:disabled { opacity: .6; cursor: default; }
+  #saveMsg { margin-top: 8px; min-height: 1em; }
+  #boardSection { margin-bottom: 14px; text-align: left; }
+  #boardList { list-style: none; margin-top: 8px; max-height: 34vh; overflow-y: auto; }
+  .board-row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 3px 8px;
+    font-weight: 700; font-size: clamp(13px, 2.2vmin, 16px);
+  }
+  .board-row .rank { width: 2em; opacity: .7; }
+  .board-row .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .board-row.me { background: #553847; color: #fff; border-radius: 6px; }
+
   /* ---------- Mute ---------- */
   #mute {
     position: absolute; right: 12px; bottom: 12px;
@@ -168,6 +232,10 @@
   <canvas id="game"></canvas>
 
   <div id="hud">
+    <div id="title" class="overlay show">
+      <h1>SLOPPY BIRD</h1>
+      <div class="sub">Lovingly prompted with Qwen 4</div>
+    </div>
     <div id="score">0</div>
     <div id="hint" class="overlay show">
       TAP / CLICK / SPACE to flap<br>
@@ -181,10 +249,22 @@
 
   <div id="card">
     <div class="medal" id="medal"></div>
-    <h2>Game Over</h2>
+    <h2 id="cardTitle">Game Over</h2>
     <div class="row">
       <div><div class="label">Score</div><div class="val" id="finalScore">0</div></div>
       <div><div class="label">Best</div><div class="val" id="bestScore">0</div></div>
+    </div>
+    <div id="submitRow" class="hidden">
+      <div class="label">New top 10 — enter your name</div>
+      <div id="nameRow">
+        <input id="nameInput" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="YOUR NAME">
+        <button id="saveScore">Save</button>
+      </div>
+      <div id="saveMsg" class="tapnote"></div>
+    </div>
+    <div id="boardSection" class="hidden">
+      <div class="label" id="boardLabel">Top 10</div>
+      <ol id="boardList"></ol>
     </div>
     <button id="restart">Play Again</button>
     <div class="tapnote">or tap anywhere</div>
@@ -204,7 +284,7 @@ import * as THREE from 'three';
 import { GameCore, TUNING, STATE, hexToRgb } from './core.js';
 
 /* ============================================================
-   FLAPPY BIRD — rendering layer (three.js view over core.js)
+   SLOPPY BIRD — rendering layer (three.js view over core.js)
    ------------------------------------------------------------
    All gameplay logic lives in core.js (headless, tested by the
    Node suite). This file only:
@@ -222,6 +302,7 @@ const stage    = document.getElementById('stage');
 const canvas   = document.getElementById('game');
 const scoreEl  = document.getElementById('score');
 const hintEl   = document.getElementById('hint');
+const titleEl  = document.getElementById('title');
 const cardEl   = document.getElementById('card');
 const finalEl  = document.getElementById('finalScore');
 const bestEl   = document.getElementById('bestScore');
@@ -231,6 +312,14 @@ const vignetteEl = document.getElementById('vignette');
 const wastedEl = document.getElementById('wasted');
 const muteBtn  = document.getElementById('mute');
 const restartB = document.getElementById('restart');
+const cardTitle  = document.getElementById('cardTitle');
+const submitRow  = document.getElementById('submitRow');
+const nameInput  = document.getElementById('nameInput');
+const saveScoreB = document.getElementById('saveScore');
+const saveMsg    = document.getElementById('saveMsg');
+const boardSection = document.getElementById('boardSection');
+const boardLabel   = document.getElementById('boardLabel');
+const boardList    = document.getElementById('boardList');
 
 // ---------- game core (headless simulation) ----------
 const core = new GameCore();
@@ -262,7 +351,10 @@ core.onDie = (score) => {
   medalEl.textContent =
     score >= 40 ? '🏆' : score >= 20 ? '🥇' : score >= 10 ? '🥈' : score >= 5 ? '🥉' : '';
   // let WASTED breathe before the score card slides in
-  setTimeout(() => cardEl.classList.add('show'), 1700);
+  setTimeout(() => {
+    cardEl.classList.add('show');
+    promptForName(score); // offer the name entry only if it cracks the top 10
+  }, 1700);
 };
 
 // ---------- renderer / scene / camera ----------
@@ -692,6 +784,106 @@ let best = 0;
 try { best = parseInt(localStorage.getItem('flappy3-best') || '0', 10) || 0; } catch (e) {}
 bestEl.textContent = best;
 
+// ---------- top-10 scoreboard ----------
+// The name prompt appears on the game-over card ONLY when the score
+// cracks the top 10 (classic arcade behaviour). The backend re-validates
+// and sanitizes everything; names are rendered with textContent, never HTML.
+let promptToken = 0;
+
+function hideScoreExtras() {
+  submitRow.classList.add('hidden');
+  boardSection.classList.add('hidden');
+  saveMsg.textContent = '';
+  saveScoreB.disabled = false;
+}
+
+async function fetchScores() {
+  const r = await fetch('/api/scores', { cache: 'no-store' });
+  if (!r.ok) throw new Error('fetch failed');
+  return (await r.json()).scores || [];
+}
+
+function qualifiesForBoard(score, scores) {
+  if (!(score > 0)) return false;
+  if (scores.length < 10) return true;               // board not full yet
+  return score > scores[scores.length - 1].score;    // beat the lowest slot
+}
+
+async function promptForName(score) {
+  const token = ++promptToken;
+  hideScoreExtras();
+  try {
+    const scores = await fetchScores();
+    if (token !== promptToken) return; // a newer game-over superseded this one
+    if (qualifiesForBoard(score, scores)) {
+      try { nameInput.value = localStorage.getItem('flappy3-name') || ''; }
+      catch (e) { nameInput.value = ''; }
+      saveMsg.textContent = '';
+      submitRow.classList.remove('hidden');
+      nameInput.focus();
+    }
+  } catch (e) {
+    // server unreachable (e.g. static preview) — skip the prompt gracefully
+  }
+}
+
+function renderBoard(scores, rank) {
+  boardList.textContent = ''; // clear
+  scores.forEach((s, i) => {
+    const li = document.createElement('li');
+    li.className = 'board-row' + (i + 1 === rank ? ' me' : '');
+    const rk = document.createElement('span');
+    rk.className = 'rank';
+    rk.textContent = (i + 1) + '.';
+    const nm = document.createElement('span');
+    nm.className = 'nm';
+    nm.textContent = s.name; // textContent only — stored data is never HTML
+    const sc = document.createElement('span');
+    sc.className = 'sc';
+    sc.textContent = s.score;
+    li.append(rk, nm, sc);
+    boardList.append(li);
+  });
+  boardLabel.textContent = rank ? `Top 10 — you ranked #${rank}` : 'Top 10';
+}
+
+async function submitScore() {
+  const name = nameInput.value.trim();
+  if (!name) {
+    saveMsg.textContent = 'Enter a name first';
+    nameInput.focus();
+    return;
+  }
+  saveScoreB.disabled = true;
+  saveMsg.textContent = '';
+  try {
+    const r = await fetch('/api/scores', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: name.slice(0, 20), score: core.score }),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || 'save failed');
+    try { localStorage.setItem('flappy3-name', name.slice(0, 20)); } catch (e) {}
+    cardTitle.textContent = 'High Scores';
+    renderBoard(data.scores || [], data.rank || null);
+    submitRow.classList.add('hidden');
+    boardSection.classList.remove('hidden');
+  } catch (err) {
+    saveMsg.textContent = 'Could not save score';
+    saveScoreB.disabled = false;
+  }
+}
+
+// keep game input out of the name-entry flow
+saveScoreB.addEventListener('pointerdown', (e) => { e.stopPropagation(); submitScore(); });
+submitRow.addEventListener('pointerdown', (e) => e.stopPropagation());
+boardSection.addEventListener('pointerdown', (e) => e.stopPropagation());
+nameInput.addEventListener('keydown', (e) => {
+  e.stopPropagation(); // don't let Space/W fire the game while typing
+  if (e.key === 'Enter') submitScore();
+});
+
 // ---------- view sync ----------
 let lastSkyTop = '', lastSkyBot = '';
 
@@ -789,10 +981,13 @@ function startGame() {
   core.start();
   scoreEl.textContent = '0'; // core resets the value; the display needs the nudge too
   hintEl.classList.remove('show');
+  titleEl.classList.remove('show');
   cardEl.classList.remove('show');
   canvas.classList.remove('wasted');
   vignetteEl.classList.remove('show');
   wastedEl.classList.remove('show');
+  hideScoreExtras();
+  cardTitle.textContent = 'Game Over';
 }
 
 function primaryInput() {
@@ -807,6 +1002,8 @@ function primaryInput() {
 window.addEventListener('pointerdown', primaryInput);
 restartB.addEventListener('pointerdown', (e) => { e.stopPropagation(); startGame(); });
 window.addEventListener('keydown', (e) => {
+  const t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return; // typing a name
   if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
     e.preventDefault();
     primaryInput();

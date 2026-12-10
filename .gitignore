@@ -6,3 +6,7 @@ node_modules/
 
 # logs
 npm-debug.log*
+
+# runtime scoreboard data (persisted per-deployment, not source)
+scores.json
+data/

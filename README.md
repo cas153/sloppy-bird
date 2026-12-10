@@ -1,9 +1,10 @@
-# Flappy Bird — three.js
+# Sloppy Bird — three.js
 
-A playable 2D side-scrolling take on Flappy Bird, rendered with
-[three.js](https://threejs.org) (orthographic camera, flat-shaded planes,
-canvas textures — a clean 8-bit-ish look). Everything lives in a couple of
-files — no build step, no packages beyond Fastify for serving.
+A playable 2D side-scrolling arcade game — our sloppy take on Flappy Bird —
+rendered with [three.js](https://threejs.org) (orthographic camera,
+flat-shaded planes, canvas textures — a clean 8-bit-ish look). Everything
+lives in a couple of files — no build step, no packages beyond Fastify for
+serving.
 
 ## Run it
 
@@ -49,15 +50,43 @@ illumination, the death sequence, difficulty ramp, and seeded determinism.
 | Flap / start / restart | `Space`, `↑`, `W`, or click | Tap |
 | Mute | `M` or the speaker button | Speaker button |
 
-Best score is saved in `localStorage`.
+Best score is saved in `localStorage`. A server-side **top-10 scoreboard**
+runs through the Fastify backend (see below).
+
+## Scoreboard
+
+The game posts a name prompt on the game-over card when a score cracks the
+top 10 (arcade-style — no prompt until then). Names are capped at 20
+characters and **sanitized server-side** (control chars and angle brackets
+stripped, whitespace collapsed); the client only ever renders names via
+`textContent`.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/scores` | top-10 board |
+| `POST /api/scores` | submit `{ name, score }` → `{ ok, rank, scores }`; 400 on invalid input, 429 on spam (8/min per IP) |
+
+Storage is a JSON file with atomic writes (temp + rename) serialized through
+a write queue — plenty for low volume. Configure with `SCORES_FILE`
+(default `./scores.json`). In Docker, point it at a mounted volume so scores
+survive restarts:
+
+```sh
+docker run -p 3000:3000 -v flappy-scores:/app/data flappy
+```
+
+The pure logic (sanitize, rank, persist) lives in `scores.js` and is covered
+by `test/scores.test.js`.
 
 ## Features
 
 - **Flat 2D look**: unlit materials, canvas-textured planes, and layered
   parallax (clouds, moon, stars) — clean and cheap, 8-bit in spirit.
-- **Day → dusk → night → morning cycle** every 10 points, with smoothly
+- **Day → dusk → midnight → dawn → morning cycle** — every phase lasts
+  exactly 10 points (full loop of 50, repeating forever), with smoothly
   interpolated sky gradients and world tints, twinkling stars, and a
-  parallax-drifting moon at night.
+  parallax-drifting moon. Midnight is pitch-black and star-lit; dawn is the
+  blue hour before sunrise.
 - **Flashlight beams** emitted from obstacle openings after dark — they light
   up the bird (additive warm light, hue preserved) as it passes through.
 - **Staggered obstacles**: classic pipe pairs, ground-anchored pillars, and
@@ -68,20 +97,9 @@ Best score is saved in `localStorage`.
   and the bird lands upside down with an X eye; the world freezes on impact.
 - **Testable architecture**: all gameplay lives in a headless `core.js`
   module; the three.js page is a thin view over it, and the Node suite plays
-  the real core (30 assertions, `npm test`).
+  the real core (33 assertions, `npm test`).
 - **Bounded 4:3 game stage**, letterboxed on any viewport; guaranteed minimum
   horizontal playfield so 2–3 obstacles are always visible.
-- **Day → dusk → night → morning cycle** every 10 points, with smoothly
-  interpolated sky gradients and world tints, twinkling stars, and a
-  parallax-drifting moon at night.
-- **Flashlight beams** emitted from obstacle openings after dark — they light
-  up the bird (additive warm light, hue preserved) as it passes through.
-- **Staggered obstacles**: classic pipe pairs, ground-anchored pillars, and
-  ceiling-anchored stalactites, with a guaranteed minimum corridor width.
-- **Forgiving circle-vs-rectangle collision** — accurate on flat edges,
-  generous around corners.
-- **GTA-style death**: monochrome desaturation, vignette, red WASTED title,
-  and the bird lands upside down with an X eye; the world freezes on impact.
 - **Desktop + mobile optimized**: touch-friendly input with zoom/scroll
   disabled, device pixel ratio capped at 2, pooled obstacles & clouds,
   unlit materials, delta-time physics clamped to 1/30 s, tab-hidden pause.

@@ -9,10 +9,16 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
 # App files
-COPY server.js index.html core.js ./
+COPY server.js scores.js index.html core.js ./
+
+# Writable data dir for the scoreboard (mount a volume here to persist
+# across container restarts: -v flappy-scores:/app/data)
+RUN mkdir -p /app/data && chown node:node /app/data
 
 # Run as the unprivileged "node" user
 USER node
+
+ENV SCORES_FILE=/app/data/scores.json
 
 EXPOSE 3000
 
