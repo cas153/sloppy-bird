@@ -1,5 +1,5 @@
 /* ============================================================
-   FLAPPY BIRD — headless simulation core
+   SLOPPY BIRD — headless simulation core
    ------------------------------------------------------------
    Pure JavaScript. No DOM, no three.js, no rendering.
 
@@ -37,13 +37,15 @@ export const TUNING = {
 };
 
 // ---------- day/night cycle ----------
-// score 0-9 day, 10-19 dusk, 20-29 night, 30-39 morning, then loops
-export const PHASE_NAMES = ['day', 'dusk', 'night', 'morning'];
+// every phase lasts exactly 10 points, then the cycle repeats:
+// day 0-9, dusk 10-19, midnight 20-29, dawn 30-39, morning 40-49, loops at 50
+export const PHASE_NAMES = ['day', 'dusk', 'midnight', 'dawn', 'morning'];
 export const PHASES = [
   { skyTop: 0x5ecbe0, skyBot: 0xe8f9d9, tint: 0xffffff, beam: 0,   star: 0,    moon: 0 },    // day
   { skyTop: 0x2e2350, skyBot: 0xff9558, tint: 0xffc9a0, beam: 0.4, star: 0.25, moon: 0.35 }, // dusk
-  { skyTop: 0x0a0f2e, skyBot: 0x1c2a55, tint: 0x7d8cc0, beam: 1,   star: 1,    moon: 1 },    // night
-  { skyTop: 0x7ec8e0, skyBot: 0xffe9c4, tint: 0xfff2dd, beam: 0.2, star: 0,    moon: 0.15 }, // morning
+  { skyTop: 0x02030a, skyBot: 0x0b1020, tint: 0x6a7ab0, beam: 1,   star: 1,    moon: 1 },    // midnight — pitch black, full stars
+  { skyTop: 0x101c40, skyBot: 0x2a4478, tint: 0x8fa0c8, beam: 0.5, star: 0.35, moon: 0.45 }, // dawn — blue hour
+  { skyTop: 0x7ec8e0, skyBot: 0xffe9c4, tint: 0xfff2dd, beam: 0.2, star: 0,    moon: 0.15 }, // morning — sunrise
 ];
 
 export const STATE = { MENU: 0, PLAY: 1, DEAD: 2 };

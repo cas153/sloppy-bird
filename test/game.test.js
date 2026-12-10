@@ -1,5 +1,5 @@
 /* ============================================================
-   FLAPPY BIRD — headless test suite
+   SLOPPY BIRD — headless test suite
    ------------------------------------------------------------
    Plays the actual game core (core.js — the same module the
    browser runs) and asserts every gameplay feature:
@@ -260,7 +260,7 @@ describe('obstacle patterns', () => {
 
 // ============================================================
 describe('day/night cycle', () => {
-  test('score maps to day/dusk/night/morning and loops at 40', () => {
+  test('score maps to day/dusk/midnight/dawn/morning and loops at 50', () => {
     assert.equal(phaseForScore(0), 0);
     assert.equal(phaseForScore(9), 0);
     assert.equal(phaseForScore(10), 1);
@@ -269,16 +269,58 @@ describe('day/night cycle', () => {
     assert.equal(phaseForScore(29), 2);
     assert.equal(phaseForScore(30), 3);
     assert.equal(phaseForScore(39), 3);
-    assert.equal(phaseForScore(40), 0, 'loops back to day');
-    assert.deepEqual(PHASE_NAMES, ['day', 'dusk', 'night', 'morning']);
-    assert.equal(PHASES.length, 4);
+    assert.equal(phaseForScore(40), 4);
+    assert.equal(phaseForScore(49), 4);
+    assert.equal(phaseForScore(50), 0, 'loops back to day');
+    assert.deepEqual(PHASE_NAMES, ['day', 'dusk', 'midnight', 'dawn', 'morning']);
+    assert.equal(PHASES.length, 5);
   });
 
-  test('scoring into the night phase advances and converges', () => {
+  test('every phase lasts exactly 10 points and the cycle repeats', () => {
+    const cycleLen = 10 * PHASES.length;
+    for (let cycle = 0; cycle < 3; cycle++) {          // three full loops
+      for (let phase = 0; phase < PHASES.length; phase++) {
+        const start = cycle * cycleLen + phase * 10;
+        assert.equal(phaseForScore(start), phase, `phase ${phase} starts at ${start}`);
+        assert.equal(phaseForScore(start + 9), phase, `phase ${phase} holds through ${start + 9}`);
+        assert.equal(phaseForScore(start + 10), (phase + 1) % PHASES.length,
+          `cycle advances after ${start + 9}`);
+      }
+    }
+  });
+
+  test('midnight is pitch black with full stars; dawn is the blue hour', () => {
+    const midnight = PHASES[2];
+    const dawn = PHASES[3];
+    // midnight: near-black sky, everything on
+    assert.ok(midnight.skyTop < 0x050510, 'midnight sky is near-black');
+    assert.equal(midnight.star, 1);
+    assert.equal(midnight.moon, 1);
+    assert.equal(midnight.beam, 1);
+    // dawn: clearly bluer/brighter than midnight, stars and beams fading
+    assert.ok(dawn.skyTop > midnight.skyTop, 'dawn sky is lighter than midnight');
+    assert.ok(((dawn.skyTop >> 16) & 255) <= ((dawn.skyTop >> 8) & 255),
+      'dawn sky is blue-dominant');
+    assert.ok(dawn.star > 0 && dawn.star < 1, 'stars fading at dawn');
+    assert.ok(dawn.beam > 0 && dawn.beam < midnight.beam, 'beams dimming at dawn');
+  });
+
+  test('dawn converges to its blue-hour values', () => {
     const core = newCore(5);
     core.start();
     noAutoSpawn(core);
-    core.score = 19; // one point from night
+    core.phaseIdx = 3; // jump to dawn
+    run(core, 4);
+    assert.ok(core.cur.star > 0.2 && core.cur.star < 0.5, 'stars partly out at dawn');
+    assert.ok(core.cur.beam > 0.3 && core.cur.beam < 0.7, 'beams half-on at dawn');
+    assert.ok(core.cur.skyTop.b > 0.2, 'dawn sky reads blue');
+  });
+
+  test('scoring into midnight advances and converges', () => {
+    const core = newCore(5);
+    core.start();
+    noAutoSpawn(core);
+    core.score = 19; // one point from midnight
     const p = core.spawnPipe(0);
     p.x = core.birdX - 2; // pass it to trigger the score
     core.update(STEP);
@@ -286,9 +328,9 @@ describe('day/night cycle', () => {
     assert.equal(core.phaseIdx, 2);
 
     run(core, 4); // let the exponential transition settle (~4s → >98%)
-    assert.ok(core.cur.beam > 0.98, 'beams full at night');
-    assert.ok(core.cur.star > 0.98, 'stars out at night');
-    assert.ok(core.cur.moon > 0.98, 'moon out at night');
+    assert.ok(core.cur.beam > 0.98, 'beams full at midnight');
+    assert.ok(core.cur.star > 0.98, 'stars out at midnight');
+    assert.ok(core.cur.moon > 0.98, 'moon out at midnight');
   });
 
   test('day stays dark: beams/stars/moon converge to zero', () => {
@@ -301,31 +343,31 @@ describe('day/night cycle', () => {
     assert.ok(core.cur.moon < 0.01);
   });
 
-  test('night tint darkens the world (tint converges below 1)', () => {
+  test('midnight tint darkens the world (tint converges below 1)', () => {
     const core = newCore(5);
     core.start();
     noAutoSpawn(core);
-    core.phaseIdx = 2; // jump to night
+    core.phaseIdx = 2; // jump to midnight
     run(core, 4);
     assert.ok(core.cur.tint.r < 0.6 && core.cur.tint.g < 0.6 && core.cur.tint.b < 0.85,
-      'night tint should darken/tint cool');
+      'midnight tint should darken/tint cool');
   });
 });
 
 // ============================================================
 describe('flashlight illumination', () => {
-  // build a night core with the bird held mid-air and no auto pipes
+  // build a midnight core with the bird held mid-air and no auto pipes
   function nightCore(seed) {
     const core = newCore(seed);
     core.start();
-    core.phaseIdx = 2;
+    core.phaseIdx = 2; // midnight
     noAutoSpawn(core);
     run(core, 4, (c) => { c.birdY = 0.5; c.vel = 0; });
-    assert.ok(core.cur.beam > 0.98, 'night beams converged');
+    assert.ok(core.cur.beam > 0.98, 'midnight beams converged');
     return core;
   }
 
-  test('bird inside a night beam gets lit', () => {
+  test('bird inside a midnight beam gets lit', () => {
     const core = nightCore(11);
     // pillar with its upward beam crossing the bird's position
     placeTestPipe(core, { x: core.birdX + 0.5, botTop: -1, topBot: 3 });
@@ -335,7 +377,7 @@ describe('flashlight illumination', () => {
     assert.ok(core.birdLight <= 1);
   });
 
-  test('bird far from any beam stays unlit at night', () => {
+  test('bird far from any beam stays unlit at midnight', () => {
     const core = nightCore(11);
     placeTestPipe(core, { x: core.birdX + 6, botTop: -1, topBot: 3 });
     core.birdY = 0.5; core.vel = 0;
