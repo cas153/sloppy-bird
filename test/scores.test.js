@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import {
-  sanitizeName, sanitizeBird, recordScore, loadScores, saveScores,
+  sanitizeName, sanitizeBird, sanitizeCharacter, recordScore, loadScores, saveScores,
   BOARD_SIZE, MAX_NAME, isValidEntry,
 } from '../scores.js';
 
@@ -157,6 +157,36 @@ describe('bird colors', () => {
     assert.ok(!isValidEntry({ name: 'A', score: 1, bird: 'red' }));      // string
     assert.ok(!isValidEntry({ name: 'A', score: 1, bird: ['#ffd23f'] })); // array
     assert.ok(!isValidEntry({ name: 'A', score: 1, bird: 42 }));
+  });
+});
+
+// ============================================================
+describe('character', () => {
+  test('sanitizeCharacter accepts only known characters', () => {
+    assert.equal(sanitizeCharacter('bird'), 'bird');
+    assert.equal(sanitizeCharacter('helicopter'), 'helicopter');
+    assert.equal(sanitizeCharacter('dragon'), 'bird', 'unknown defaults to bird');
+    assert.equal(sanitizeCharacter(null), 'bird');
+    assert.equal(sanitizeCharacter(undefined), 'bird');
+    assert.equal(sanitizeCharacter(42), 'bird');
+    assert.equal(sanitizeCharacter('Helicopter'), 'bird', 'case-sensitive');
+  });
+
+  test('recordScore stores the character with the entry', () => {
+    const { scores, rank } = recordScore([], 'Chopper', 10, undefined, 'helicopter');
+    assert.equal(rank, 1);
+    assert.deepEqual(scores[0], { name: 'Chopper', score: 10, character: 'helicopter' });
+  });
+
+  test('recordScore without character stays legacy-shaped', () => {
+    const { scores } = recordScore([], 'OldTimer', 5, { body: '#ffd23f' });
+    assert.deepEqual(scores[0], { name: 'OldTimer', score: 5, bird: { body: '#ffd23f' } });
+    assert.equal('character' in scores[0], false);
+  });
+
+  test('isValidEntry tolerates a character field', () => {
+    assert.ok(isValidEntry({ name: 'A', score: 1, character: 'helicopter' }));
+    assert.ok(isValidEntry({ name: 'A', score: 1, character: 'bird' }));
   });
 });
 

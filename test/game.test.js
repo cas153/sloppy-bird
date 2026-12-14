@@ -14,7 +14,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  GameCore, TUNING as T, STATE, PHASES, PHASE_NAMES,
+  GameCore, TUNING as T, STATE, PHASES, PHASE_NAMES, CHARACTERS,
   phaseForScore, makeRandom, hexToRgb,
 } from '../core.js';
 
@@ -83,6 +83,84 @@ function placeTestPipe(core, { x, botTop, topBot }) {
   if (topBot !== null) p.spans.push({ yMin: topBot, yMax: T.CEIL_Y + 2 });
   return p;
 }
+
+// ============================================================
+describe('helicopter character', () => {
+  test('hold to climb, release to sink', () => {
+    const core = newCore();
+    core.startWithCharacter('helicopter');
+    noAutoSpawn(core);
+    assert.equal(core.vel, 0, 'no initial pop for the helicopter');
+    assert.equal(core.thrusting, false);
+
+    core.press();
+    assert.equal(core.thrusting, true);
+    run(core, 0.3);
+    assert.ok(core.vel > 0, 'climbs while held');
+
+    core.release();
+    assert.equal(core.thrusting, false);
+    run(core, 0.7);
+    assert.ok(core.vel < 0, 'sinks after release');
+  });
+
+  test('climb speed is capped', () => {
+    const core = newCore();
+    core.startWithCharacter('helicopter');
+    noAutoSpawn(core);
+    core.press();
+    run(core, 2); // hold long enough to reach the cap
+    assert.ok(core.vel <= T.HELI_MAX_RISE + EPS, 'never exceeds HELI_MAX_RISE');
+  });
+
+  test('press flaps the bird but thrusts the helicopter', () => {
+    const bird = newCore();
+    bird.startWithCharacter('bird');
+    bird.press();
+    assert.equal(bird.vel, T.FLAP_VELOCITY, 'bird press = flap impulse');
+    assert.equal(bird.thrusting, false);
+
+    const heli = newCore();
+    heli.startWithCharacter('helicopter');
+    heli.press();
+    assert.equal(heli.thrusting, true, 'helicopter press = thrust');
+  });
+
+  test('start() gives the bird an initial pop but not the helicopter', () => {
+    const bird = newCore();
+    bird.startWithCharacter('bird');
+    assert.equal(bird.vel, T.FLAP_VELOCITY);
+
+    const heli = newCore();
+    heli.startWithCharacter('helicopter');
+    assert.equal(heli.vel, 0);
+  });
+
+  test('helicopter dies on the ground like the bird', () => {
+    const core = newCore();
+    core.startWithCharacter('helicopter');
+    noAutoSpawn(core);
+    run(core, 3); // never press -> falls to the ground
+    assert.equal(core.state, STATE.DEAD);
+  });
+
+  test('goSelect moves MENU -> SELECT; startWithCharacter begins play', () => {
+    const core = newCore();
+    assert.equal(core.state, STATE.MENU);
+    core.goSelect();
+    assert.equal(core.state, STATE.SELECT);
+    core.startWithCharacter('helicopter');
+    assert.equal(core.state, STATE.PLAY);
+    assert.equal(core.character, 'helicopter');
+  });
+
+  test('startWithCharacter ignores unknown characters', () => {
+    const core = newCore();
+    core.startWithCharacter('dragon');
+    assert.equal(core.character, 'bird', 'unknown character is ignored');
+    assert.ok(CHARACTERS.includes(core.character));
+  });
+});
 
 // ============================================================
 describe('physics', () => {

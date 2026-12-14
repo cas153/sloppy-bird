@@ -34,6 +34,8 @@ export const TUNING = {
   SOLO_MIN_OPEN: 2.2,   // narrowest corridor a solo obstacle may leave
   SINGLE_BEAM_LEN: 2.8, // beam length for unpaired obstacles
   HITBOX: 0.85,         // collision radius as a fraction of BIRD_R (forgiving)
+  HELI_THRUST: 42,      // helicopter: upward accel while held
+  HELI_MAX_RISE: 11,    // helicopter: max climb speed
 };
 
 // ---------- day/night cycle ----------
@@ -48,7 +50,10 @@ export const PHASES = [
   { skyTop: 0x7ec8e0, skyBot: 0xffe9c4, tint: 0xfff2dd, beam: 0.2, star: 0,    moon: 0.15 }, // morning — sunrise
 ];
 
-export const STATE = { MENU: 0, PLAY: 1, DEAD: 2 };
+export const STATE = { MENU: 0, PLAY: 1, DEAD: 2, SELECT: 3 };
+
+// playable characters — index 0 ('bird') is the primary/default option
+export const CHARACTERS = ['bird', 'helicopter'];
 
 export function phaseForScore(score) {
   return Math.floor(score / 10) % PHASES.length;
@@ -96,6 +101,10 @@ export class GameCore {
     this.state = STATE.MENU;
     this.score = 0;
     this.phaseIdx = 0;
+
+    // character + controls
+    this.character = 'bird'; // 'bird' | 'helicopter'
+    this.thrusting = false;  // helicopter: holding to climb
 
     // bird
     this.birdY = 0.4;
@@ -149,10 +158,33 @@ export class GameCore {
   }
 
   // ---------- lifecycle ----------
+  goSelect() {
+    if (this.state !== STATE.MENU && this.state !== STATE.DEAD) return;
+    this.state = STATE.SELECT;
+  }
+
   start() {
     this.reset();
     this.state = STATE.PLAY;
-    this.flap();
+    if (this.character === 'bird') this.flap(); // initial pop (bird only)
+  }
+
+  startWithCharacter(name) {
+    if (CHARACTERS.includes(name)) this.character = name;
+    this.start();
+  }
+
+  // in-game press: the bird flaps (impulse), the helicopter starts thrusting
+  press() {
+    if (this.state !== STATE.PLAY) return;
+    if (this.character === 'helicopter') this.thrusting = true;
+    else this.flap();
+  }
+
+  // in-game release: the helicopter stops thrusting (the bird ignores it)
+  release() {
+    if (this.state !== STATE.PLAY) return;
+    if (this.character === 'helicopter') this.thrusting = false;
   }
 
   reset() {
@@ -164,6 +196,7 @@ export class GameCore {
     this.distSincePipe = 0;
     this.deadTimer = 0;
     this.landed = false;
+    this.thrusting = false;
     this.shake = 0;
     this.birdLight = 0;
     this.phaseIdx = 0; // back to day (colors ease over smoothly)
@@ -317,8 +350,8 @@ export class GameCore {
 
     const bx = this.birdX;
 
-    // ----- menu: idle bob -----
-    if (this.state === STATE.MENU) {
+    // ----- menu / character-select: idle bob -----
+    if (this.state === STATE.MENU || this.state === STATE.SELECT) {
       this.menuT += dt;
       this.birdY = 0.4 + Math.sin(this.menuT * 3) * 0.25;
       this.birdRot = Math.sin(this.menuT * 3) * 0.12;
@@ -351,17 +384,25 @@ export class GameCore {
       }
     }
 
-    // ----- bird physics -----
+    // ----- character physics -----
     if (this.state === STATE.PLAY) {
-      this.vel = Math.max(T.MAX_FALL, this.vel + T.GRAVITY * dt);
+      if (this.character === 'helicopter') {
+        // hold to climb, release to sink
+        const accel = this.thrusting ? T.HELI_THRUST : T.GRAVITY;
+        this.vel = Math.min(T.HELI_MAX_RISE, Math.max(T.MAX_FALL, this.vel + accel * dt));
+      } else {
+        this.vel = Math.max(T.MAX_FALL, this.vel + T.GRAVITY * dt);
+      }
       this.birdY += this.vel * dt;
 
       // ceiling clamp (classic behaviour: bonk, don't die)
       const topLimit = T.CEIL_Y - T.BIRD_R;
       if (this.birdY > topLimit) { this.birdY = topLimit; this.vel = Math.min(this.vel, 0); }
 
-      // tilt
-      const targetRot = this.vel > 0 ? 0.45 : Math.max(-1.15, (this.vel / T.MAX_FALL) * 1.15);
+      // tilt (bird pitches with speed; helicopter stays mostly level)
+      const targetRot = this.character === 'helicopter'
+        ? (this.thrusting ? 0.1 : Math.max(-0.25, this.vel * 0.015))
+        : (this.vel > 0 ? 0.45 : Math.max(-1.15, (this.vel / T.MAX_FALL) * 1.15));
       this.birdRot += (targetRot - this.birdRot) * Math.min(1, dt * 10);
 
       // collision
@@ -383,8 +424,9 @@ export class GameCore {
           if (this.onLand) this.onLand();
         }
       } else {
-        // settle upside down on the ground
-        this.birdRot += (-Math.PI - this.birdRot) * Math.min(1, dt * 12);
+        // settle: the bird flips upside down; the helicopter noses over
+        const settle = this.character === 'helicopter' ? -Math.PI / 2 : -Math.PI;
+        this.birdRot += (settle - this.birdRot) * Math.min(1, dt * 12);
       }
     }
 

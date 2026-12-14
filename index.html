@@ -174,6 +174,74 @@
     50%      { transform: rotate(-3deg) translateY(-9px); }
   }
 
+  /* ---------- character select ---------- */
+  #charSelect {
+    position: absolute; inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(14px, 3.4vmin, 28px);
+    z-index: 16;
+    padding: 20px;
+    background: radial-gradient(ellipse at center, rgba(20,32,44,.55), rgba(12,20,30,.82));
+  }
+  #charSelect.show { display: flex; }
+  #charSelect .cs-title {
+    font-size: clamp(24px, 6.4vmin, 50px);
+    font-weight: 900;
+    letter-spacing: 2px;
+    color: #fff;
+    text-shadow: 0 4px 0 rgba(0,0,0,.4), 0 0 24px rgba(0,0,0,.25);
+  }
+  .cs-cards { display: flex; gap: clamp(12px, 3vmin, 24px); }
+  .cs-card {
+    position: relative;
+    width: clamp(128px, 27vmin, 190px);
+    padding: 16px 12px 14px;
+    background: #ded895;
+    border: 4px solid #553847;
+    border-radius: 16px;
+    color: #553847;
+    text-align: center;
+    cursor: pointer;
+    font: inherit;
+    box-shadow: 0 8px 0 rgba(0,0,0,.28), inset 0 3px 0 rgba(255,255,255,.5);
+    transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease;
+  }
+  .cs-card:hover { transform: translateY(-2px); }
+  .cs-card.selected {
+    border-color: #ffd23f;
+    transform: translateY(-5px);
+    box-shadow: 0 8px 0 rgba(0,0,0,.28), 0 0 0 4px rgba(255,210,63,.55), inset 0 3px 0 rgba(255,255,255,.5);
+  }
+  .cs-card .cs-icon { height: clamp(50px, 11vmin, 78px); display: grid; place-items: center; }
+  .cs-card .cs-icon svg { width: 100%; height: 100%; }
+  .cs-card .cs-name {
+    margin-top: 8px;
+    font-size: clamp(15px, 3.4vmin, 22px);
+    font-weight: 900; text-transform: uppercase; letter-spacing: 1px;
+  }
+  .cs-card .cs-hint {
+    margin-top: 4px;
+    font-size: clamp(11px, 2.2vmin, 14px);
+    font-weight: 700; opacity: .72; line-height: 1.35;
+  }
+  .cs-card .cs-badge {
+    position: absolute; top: -13px; right: -10px;
+    background: #e8452e; color: #fff;
+    font-size: 11px; font-weight: 900; letter-spacing: 1px;
+    padding: 4px 9px; border-radius: 999px;
+    border: 2px solid #553847;
+    transform: rotate(8deg);
+  }
+  #charSelect .cs-foot {
+    font-size: clamp(12px, 2.4vmin, 16px);
+    font-weight: 700; color: #fff;
+    text-shadow: 0 2px 0 rgba(0,0,0,.4);
+    opacity: .92;
+  }
+
   /* ---------- Game over card ---------- */
   #card {
     position: absolute; left: 50%; top: 50%;
@@ -277,6 +345,28 @@
   .mini-bird.unknown::before { background: #7a8490; }
   .mini-bird.unknown::after { border-left-color: #7a8490; }
 
+  /* mini helicopter swatch (leaderboard rows for the helicopter character) */
+  .mini-heli {
+    position: relative;
+    width: 17px; height: 14px;
+    flex-shrink: 0;
+    margin-right: 6px;
+  }
+  .mini-heli::before { /* main rotor */
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0;
+    height: 2px; border-radius: 1px;
+    background: var(--c-rotor, #2f7fd1);
+  }
+  .mini-heli::after { /* cabin */
+    content: '';
+    position: absolute; bottom: 0; left: 2px;
+    width: 12px; height: 9px;
+    background: var(--c-body, #f6f7f8);
+    border-radius: 55% 55% 45% 45%;
+    box-shadow: inset -2px -1px 0 rgba(0,0,0,.14);
+  }
+
   /* ---------- Mute ---------- */
   #mute {
     position: absolute; right: 12px; bottom: 12px;
@@ -314,6 +404,45 @@
       TAP / CLICK / SPACE to flap<br>
       avoid the pipes — don't hit the ground!
     </div>
+  </div>
+
+  <div id="charSelect">
+    <div class="cs-title">CHOOSE YOUR FLYER</div>
+    <div class="cs-cards">
+      <button class="cs-card selected" data-char="bird" type="button">
+        <span class="cs-badge">MAIN</span>
+        <span class="cs-icon">
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            <circle class="cs-bird-body" cx="29" cy="34" r="17" fill="#ffd23f"/>
+            <ellipse class="cs-bird-wing" cx="22" cy="37" rx="9" ry="6" fill="#f5a623"/>
+            <circle cx="37" cy="28" r="5.5" fill="#fff"/>
+            <circle cx="38.5" cy="28.5" r="2.6" fill="#222"/>
+            <polygon class="cs-bird-beak" points="45,27.5 45,36.5 57,32" fill="#f2762e"/>
+          </svg>
+        </span>
+        <span class="cs-name">Bird</span>
+        <span class="cs-hint">Tap to flap</span>
+      </button>
+      <button class="cs-card" data-char="helicopter" type="button">
+        <span class="cs-icon">
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            <rect x="10" y="12" width="44" height="4" rx="2" fill="#2f7fd1"/>
+            <rect x="30" y="15" width="4" height="7" fill="#39424e"/>
+            <rect x="4" y="33" width="26" height="5" rx="2.5" fill="#f6f7f8"/>
+            <rect x="4" y="26" width="4" height="13" rx="2" fill="#f6f7f8"/>
+            <circle cx="6" cy="32" r="3.4" fill="#2f7fd1"/>
+            <ellipse cx="37" cy="36" rx="16" ry="12" fill="#f6f7f8"/>
+            <circle cx="45" cy="34" r="5" fill="#9fd4ff"/>
+            <rect x="26" y="50" width="26" height="3.4" rx="1.7" fill="#8a94a0"/>
+            <rect x="30" y="46" width="3" height="5" fill="#8a94a0"/>
+            <rect x="44" y="46" width="3" height="5" fill="#8a94a0"/>
+          </svg>
+        </span>
+        <span class="cs-name">Helicopter</span>
+        <span class="cs-hint">Hold to climb · release to drop</span>
+      </button>
+    </div>
+    <div class="cs-foot">Click a card &nbsp;·&nbsp; or ↑ ↓ then Enter</div>
   </div>
 
   <div id="miniBoard" class="hidden">
@@ -665,23 +794,16 @@ function applyBirdPalette(p) {
 }
 
 // New bird after each game — never the same one twice in a row.
-// Rolled when a game ends (the WASTED desaturation hides the change)
-// and applied at the next start, so the menu bird always matches the
-// bird you fly first.
-let pendingPalette = null;
+// Roll a fresh bird (never the same as the current one) and paint it right
+// away. Called when a game ends, so the character-select preview shows the
+// bird you'll actually fly next — keeping preview and game consistent.
 function rollBirdPalette() {
   let p;
   do {
     p = BIRD_PALETTES[Math.floor(Math.random() * BIRD_PALETTES.length)];
   } while (BIRD_PALETTES.length > 1 && p.name === currentPalette.name);
-  pendingPalette = p;
+  applyBirdPalette(p); // sets currentPalette = p and repaints the mesh
   try { localStorage.setItem('flappy3-bird', p.name); } catch (e) {}
-}
-
-function applyPendingPalette() {
-  if (!pendingPalette) return;
-  applyBirdPalette(pendingPalette);
-  pendingPalette = null;
 }
 
 // boot: reuse the saved palette if we have one, else roll fresh
@@ -690,6 +812,122 @@ function applyPendingPalette() {
   try { saved = localStorage.getItem('flappy3-bird'); } catch (e) {}
   const p = BIRD_PALETTES.find((x) => x.name === saved);
   applyBirdPalette(p || BIRD_PALETTES[Math.floor(Math.random() * BIRD_PALETTES.length)]);
+}
+
+// ---------- helicopter (second character) ----------
+// White body, blue blades — built from flat primitives to match the 2D look.
+function makeHelicopter() {
+  const g = new THREE.Group();
+  const mat = (c) => new THREE.MeshBasicMaterial({ color: c });
+  const WHITE = 0xf6f7f8, BLUE = 0x2f7fd1, GRAY = 0x8a94a0, DARK = 0x39424e, GLASS = 0x9fd4ff;
+
+  // tail boom + fin (extend back-left)
+  const boom = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.15), mat(WHITE));
+  boom.position.set(-0.7, 0.12, 0);
+  g.add(boom);
+  const fin = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.42), mat(WHITE));
+  fin.position.set(-1.12, 0.26, 0);
+  g.add(fin);
+
+  // tail rotor (spins face-on)
+  const tailRotor = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.06), mat(BLUE));
+  tailRotor.position.set(-1.12, 0.2, 0.02);
+  g.add(tailRotor);
+
+  // cabin (white ellipse) + cockpit window (front-right)
+  const cabin = new THREE.Mesh(new THREE.CircleGeometry(0.46, 28), mat(WHITE));
+  cabin.scale.set(1.12, 0.9, 1);
+  g.add(cabin);
+  const win = new THREE.Mesh(new THREE.CircleGeometry(0.19, 20), mat(GLASS));
+  win.position.set(0.3, 0.06, 0.02);
+  win.scale.set(1.05, 0.9, 1);
+  g.add(win);
+
+  // rotor mast + main rotor (blue bar; blurs while spinning)
+  const mast = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.2), mat(DARK));
+  mast.position.set(0, 0.5, 0);
+  g.add(mast);
+  const rotor = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.08), mat(BLUE));
+  rotor.position.set(0, 0.6, 0.02);
+  g.add(rotor);
+
+  // landing skids
+  const skid = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.06), mat(GRAY));
+  skid.position.set(0.05, -0.52, 0);
+  g.add(skid);
+  for (const sx of [-0.2, 0.32]) {
+    const strut = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.24), mat(GRAY));
+    strut.position.set(sx, -0.4, 0);
+    g.add(strut);
+  }
+
+  g.userData.rotor = rotor;
+  g.userData.tailRotor = tailRotor;
+  return g;
+}
+const heli = makeHelicopter();
+heli.position.z = 5;
+heli.visible = false; // shown when the helicopter character is active
+scene.add(heli);
+heli.traverse((o) => {
+  if (o.isMesh) tintables.push({ mat: o.material, base: o.material.color.clone(), lit: true });
+});
+
+// ---------- helicopter smoke puffs (soft particle trail) ----------
+const puffTex = canvasTexture(64, 64, (g) => {
+  const grad = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+  grad.addColorStop(0, 'rgba(255,255,255,0.95)');
+  grad.addColorStop(0.5, 'rgba(238,238,238,0.55)');
+  grad.addColorStop(1, 'rgba(228,228,228,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+});
+const PUFF_MAX = 70;
+const puffGeo = new THREE.PlaneGeometry(1, 1);
+const puffs = [];
+for (let i = 0; i < PUFF_MAX; i++) {
+  const m = new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({
+    map: puffTex, transparent: true, depthWrite: false, opacity: 0,
+  }));
+  m.visible = false;
+  m.position.z = 4.5; // just behind the helicopter
+  scene.add(m);
+  puffs.push({ mesh: m, active: false, life: 0, ttl: 0, vx: 0, vy: 0, size: 0 });
+}
+let puffTimer = 0;
+function emitPuff(x, y) {
+  const p = puffs.find((q) => !q.active);
+  if (!p) return;
+  p.active = true;
+  p.life = 0;
+  p.ttl = 0.6 + Math.random() * 0.5;
+  p.size = 0.22 + Math.random() * 0.16;
+  p.vx = -0.6 - Math.random() * 0.8;    // drift backward (left)
+  p.vy = (Math.random() - 0.35) * 0.5;  // slight rise / jitter
+  p.mesh.visible = true;
+  p.mesh.position.set(x, y, 4.5);
+  p.mesh.scale.setScalar(p.size);
+  p.mesh.material.opacity = 0.7;
+}
+// `scrollDx` keeps puffs in world space so the trail is left behind as the
+// world scrolls; `emitting` gates new puffs (only while the heli flies).
+function updateSmoke(dt, emitting, ex, ey, scrollDx) {
+  if (emitting) {
+    puffTimer -= dt;
+    let guard = 0;
+    while (puffTimer <= 0 && guard++ < 4) { puffTimer += 0.035; emitPuff(ex, ey); }
+  }
+  for (const p of puffs) {
+    if (!p.active) continue;
+    p.life += dt;
+    if (p.life >= p.ttl) { p.active = false; p.mesh.visible = false; continue; }
+    p.mesh.position.x -= scrollDx;
+    p.mesh.position.x += p.vx * dt;
+    p.mesh.position.y += p.vy * dt;
+    const t = p.life / p.ttl;
+    p.mesh.scale.setScalar(p.size * (1 + t * 1.7)); // expand
+    p.mesh.material.opacity = 0.7 * (1 - t);        // fade
+  }
 }
 
 // ---------- pipes (pooled) ----------
@@ -916,7 +1154,8 @@ function blip(freq, dur, type = 'square', vol = 0.05, slideTo = 0) {
   o.start(); o.stop(ctx.currentTime + dur);
 }
 const sfx = {
-  flap:  () => blip(620, 0.07, 'triangle', 0.06, 880),
+  flap:   () => blip(620, 0.07, 'triangle', 0.06, 880),
+  thrust: () => blip(150, 0.1, 'sawtooth', 0.045, 100),
   score: () => { blip(880, 0.08, 'square', 0.045); setTimeout(() => blip(1320, 0.1, 'square', 0.045), 70); },
   hit:   () => blip(220, 0.25, 'sawtooth', 0.08, 60),
 };
@@ -978,7 +1217,7 @@ async function showMiniBoard() {
         nm.textContent = s.name;
         const sc = document.createElement('span');
         sc.textContent = s.score;
-        li.append(rk, makeMiniBird(s.bird), nm, sc);
+        li.append(rk, makeMiniSwatch(s), nm, sc);
         miniBoardList.append(li);
       });
     }
@@ -1006,14 +1245,21 @@ async function promptForName(score) {
   }
 }
 
-// Small CSS bird swatch for leaderboard rows. Colors arrive validated
-// from the server; anything invalid falls back to a neutral grey bird
-// (legacy entries stored before bird colors existed).
+// Small CSS swatch for leaderboard rows: a bird (colored by its palette) or
+// a helicopter, chosen by the entry's character. Colors arrive validated from
+// the server; anything invalid falls back to a neutral grey bird (legacy
+// entries stored before bird colors / characters existed).
 const isHexColor = (s) => typeof s === 'string' && /^#[0-9a-fA-F]{6}$/.test(s);
-function makeMiniBird(bird) {
+function makeMiniSwatch(entry) {
+  const e = (entry && typeof entry === 'object') ? entry : {};
+  if (e.character === 'helicopter') {
+    const el = document.createElement('span');
+    el.className = 'mini-heli';
+    return el;
+  }
   const el = document.createElement('span');
   el.className = 'mini-bird';
-  const b = (bird && typeof bird === 'object') ? bird : null;
+  const b = (e.bird && typeof e.bird === 'object') ? e.bird : null;
   if (b && isHexColor(b.body)) {
     el.style.setProperty('--c-body', b.body);
     if (isHexColor(b.wing)) el.style.setProperty('--c-wing', b.wing);
@@ -1038,7 +1284,7 @@ function renderBoard(scores, rank) {
     const sc = document.createElement('span');
     sc.className = 'sc';
     sc.textContent = s.score;
-    li.append(rk, makeMiniBird(s.bird), nm, sc);
+    li.append(rk, makeMiniSwatch(s), nm, sc);
     boardList.append(li);
   });
   boardLabel.textContent = rank ? `Top 10 — you ranked #${rank}` : 'Top 10';
@@ -1060,7 +1306,12 @@ async function submitScore() {
       body: JSON.stringify({
         name: name.slice(0, 20),
         score: core.score,
-        bird: { body: currentPalette.body, wing: currentPalette.wing, beak: currentPalette.beak },
+        character: core.character,
+        // bird colors only apply to the bird character; the helicopter
+        // swatch is fixed (white body, blue rotor), so omit `bird` for it
+        bird: core.character === 'bird'
+          ? { body: currentPalette.body, wing: currentPalette.wing, beak: currentPalette.beak }
+          : undefined,
       }),
     });
     const data = await r.json().catch(() => ({}));
@@ -1125,25 +1376,47 @@ function renderPhase() {
   }
 }
 
-function syncBird() {
-  bird.position.x = core.birdX;
-  bird.position.y = core.birdY;
-  bird.rotation.z = core.birdRot;
+// Which character to draw: the highlighted one during character-select,
+// otherwise the one the core is playing.
+function displayChar() {
+  if (core.state === STATE.SELECT) return CHARLIST[selectIdx];
+  return core.character;
+}
 
-  // wing animation (visual oscillation; the core owns the flap impulse)
-  const flapAmp = core.state === STATE.DEAD ? 0 : (0.35 + core.wingT * 1.1);
-  bird.userData.wing.position.y = -0.02 + Math.sin(performance.now() * 0.004) * 0.03;
-  bird.userData.wing.scale.y = 0.75 + Math.sin(performance.now() * 0.02 * (1 + core.wingT * 6)) * 0.12 * flapAmp;
+function syncCharacter(dt) {
+  const showHeli = displayChar() === 'helicopter';
+  bird.visible = !showHeli;
+  heli.visible = showHeli;
+  const x = core.birdX, y = core.birdY, rot = core.birdRot;
 
-  // cartoon death pose: X eye once landed
-  const deadLanded = core.state === STATE.DEAD && core.landed;
-  bird.userData.pupil.visible = !deadLanded;
-  bird.userData.xEye.visible = deadLanded;
+  if (showHeli) {
+    heli.position.set(x, y, 5);
+    heli.rotation.z = rot;
+    // rotor spin: main blade blurs (scaleX oscillation), tail rotor spins
+    const t = performance.now();
+    heli.userData.rotor.scale.x = 0.4 + 0.6 * Math.abs(Math.sin(t * 0.05));
+    heli.userData.tailRotor.rotation.z = t * 0.06;
+    // smoke trail while flying (or while previewing on the select screen)
+    const emitting = core.state === STATE.PLAY || core.state === STATE.SELECT;
+    updateSmoke(dt, emitting, x - 0.9, y + 0.1, core.dx);
+  } else {
+    bird.position.set(x, y, 5);
+    bird.rotation.z = rot;
+    // wing animation (visual oscillation; the core owns the flap impulse)
+    const flapAmp = core.state === STATE.DEAD ? 0 : (0.35 + core.wingT * 1.1);
+    bird.userData.wing.position.y = -0.02 + Math.sin(performance.now() * 0.004) * 0.03;
+    bird.userData.wing.scale.y = 0.75 + Math.sin(performance.now() * 0.02 * (1 + core.wingT * 6)) * 0.12 * flapAmp;
+    // cartoon death pose: X eye once landed
+    const deadLanded = core.state === STATE.DEAD && core.landed;
+    bird.userData.pupil.visible = !deadLanded;
+    bird.userData.xEye.visible = deadLanded;
+    updateSmoke(dt, false, 0, 0, core.dx); // bird: no new puffs; let existing fade
+  }
 }
 
 function syncWorld(dt) {
-  if (core.state === STATE.MENU) {
-    // slow ambient scroll behind the menu
+  if (core.state === STATE.MENU || core.state === STATE.SELECT) {
+    // slow ambient scroll behind the menu / character-select
     groundTex.offset.x += (TUNING.BASE_SPEED * 0.35) * dt / 2;
     for (const c of clouds) {
       c.position.x -= TUNING.BASE_SPEED * c.userData.factor * dt;
@@ -1177,15 +1450,71 @@ function syncCamera() {
   }
 }
 
+// ---------- character select ----------
+const charSelectEl = document.getElementById('charSelect');
+const csCards = Array.from(document.querySelectorAll('.cs-card'));
+const CHARLIST = ['bird', 'helicopter'];
+let selectIdx = 0; // 0 = bird (primary/default), 1 = helicopter
+
+function updateSelectHighlight() {
+  csCards.forEach((c, i) => c.classList.toggle('selected', i === selectIdx));
+}
+function setSelectIdx(i) {
+  selectIdx = Math.max(0, Math.min(CHARLIST.length - 1, i));
+  updateSelectHighlight();
+}
+// Paint the select-screen bird icon with the current palette so it matches
+// the bird you'll actually fly (the palette is re-rolled at each game over).
+function syncBirdIconToPalette() {
+  const set = (sel, hex) => {
+    const el = document.querySelector(sel);
+    if (el && hex) el.setAttribute('fill', hex);
+  };
+  set('.cs-bird-body', currentPalette.body);
+  set('.cs-bird-wing', currentPalette.wing);
+  set('.cs-bird-beak', currentPalette.beak);
+}
+function showCharSelect() {
+  core.pipes.length = 0;   // clear obstacles frozen from the previous run
+  setSelectIdx(0);         // bird is the primary/default
+  syncBirdIconToPalette(); // icon color == the bird you'll fly
+  charSelectEl.classList.add('show');
+  titleEl.classList.remove('show');
+  hintEl.classList.remove('show');
+  miniBoard.classList.add('hidden');
+  canvas.classList.remove('wasted');
+  vignetteEl.classList.remove('show');
+  wastedEl.classList.remove('show');
+  cardEl.classList.remove('show');
+  hideScoreExtras();
+  cardTitle.textContent = 'Game Over';
+}
+function hideCharSelect() {
+  charSelectEl.classList.remove('show');
+}
+function confirmSelection() {
+  hideCharSelect();
+  startGame(CHARLIST[selectIdx]);
+}
+csCards.forEach((card, i) => {
+  card.addEventListener('pointerdown', (e) => {
+    e.stopPropagation(); // don't double-fire the window press handler
+    audio();
+    setSelectIdx(i);
+    confirmSelection();
+  });
+  card.addEventListener('mouseenter', () => setSelectIdx(i));
+});
+
 // ---------- input ----------
-function startGame() {
-  applyPendingPalette(); // fly the bird rolled when the last game ended
-  core.start();
+function startGame(char) {
+  core.startWithCharacter(char || 'bird');
   scoreEl.textContent = '0'; // core resets the value; the display needs the nudge too
   scoreEl.classList.remove('hidden'); // score appears once the first game starts
   miniBoard.classList.add('hidden');
   hintEl.classList.remove('show');
   titleEl.classList.remove('show');
+  hideCharSelect();
   cardEl.classList.remove('show');
   canvas.classList.remove('wasted');
   vignetteEl.classList.remove('show');
@@ -1194,27 +1523,52 @@ function startGame() {
   cardTitle.textContent = 'Game Over';
 }
 
-function primaryInput() {
+// press = pointerdown or a non-repeat keydown; release = pointerup/keyup.
+// The bird flaps on press; the helicopter thrusts while held, drops on release.
+function handlePress() {
   audio(); // unlock on first gesture
-  if (core.state === STATE.MENU) startGame();
-  else if (core.state === STATE.PLAY) core.flap();
-  else if (core.state === STATE.DEAD && core.deadTimer > 0.6 && !cardEl.contains(document.activeElement)) {
-    // restart via tap anywhere (button has its own handler)
-    if (cardEl.classList.contains('show')) startGame();
+  if (core.state === STATE.MENU) {
+    core.goSelect();
+    showCharSelect();
+  } else if (core.state === STATE.SELECT) {
+    confirmSelection();
+  } else if (core.state === STATE.PLAY) {
+    core.press();
+    if (core.character === 'helicopter') sfx.thrust();
+  } else if (core.state === STATE.DEAD) {
+    // restart via tap anywhere (buttons have their own handlers)
+    if (core.deadTimer > 0.6 && cardEl.classList.contains('show') && !cardEl.contains(document.activeElement)) {
+      core.goSelect();
+      showCharSelect();
+    }
   }
 }
-window.addEventListener('pointerdown', primaryInput);
-restartB.addEventListener('pointerdown', (e) => { e.stopPropagation(); startGame(); });
+function handleRelease() {
+  if (core.state === STATE.PLAY) core.release();
+}
+
+window.addEventListener('pointerdown', handlePress);
+window.addEventListener('pointerup', handleRelease);
+window.addEventListener('pointercancel', handleRelease);
+window.addEventListener('blur', handleRelease);
+restartB.addEventListener('pointerdown', (e) => { e.stopPropagation(); core.goSelect(); showCharSelect(); });
 window.addEventListener('keydown', (e) => {
   const t = e.target;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return; // typing a name
+  if (e.code === 'KeyM') { muted = !muted; muteBtn.textContent = muted ? '🔇' : '🔊'; return; }
+  if (core.state === STATE.SELECT) {
+    if (e.code === 'ArrowLeft' || e.code === 'ArrowUp' || e.code === 'Digit1') { e.preventDefault(); setSelectIdx(0); }
+    else if (e.code === 'ArrowRight' || e.code === 'ArrowDown' || e.code === 'Digit2') { e.preventDefault(); setSelectIdx(1); }
+    else if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); confirmSelection(); }
+    return;
+  }
   if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
     e.preventDefault();
-    primaryInput();
-  } else if (e.code === 'KeyM') {
-    muted = !muted;
-    muteBtn.textContent = muted ? '🔇' : '🔊';
+    if (!e.repeat) handlePress();
   }
+});
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') handleRelease();
 });
 
 // pause-friendly: ignore huge deltas after tab was hidden
@@ -1233,7 +1587,7 @@ function loop() {
   const dt = Math.min(clock.getDelta(), 1 / 30); // clamp to avoid tunneling / physics jumps
   core.update(dt);
   renderPhase();
-  syncBird();
+  syncCharacter(dt);
   syncPipes();
   syncWorld(dt);
   syncCamera();

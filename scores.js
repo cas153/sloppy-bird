@@ -72,13 +72,25 @@ export function sanitizeName(raw) {
 }
 
 /**
+ * Validate an untrusted character choice. Only the known playable
+ * characters are accepted; anything else defaults to 'bird'.
+ * @returns {'bird'|'helicopter'}
+ */
+export function sanitizeCharacter(c) {
+  return c === 'bird' || c === 'helicopter' ? c : 'bird';
+}
+
+/**
  * Insert {name, score} into the board, keep the top BOARD_SIZE.
  * @param {object} [bird] pre-sanitized bird colors stored with the entry
- * @returns {{scores: Array<{name:string,score:number,bird?:object}>, rank: number|null}}
+ * @param {string} [character] pre-sanitized character ('bird'|'helicopter')
+ * @returns {{scores: Array<{name:string,score:number,bird?:object,character?:string}>, rank: number|null}}
  *          rank is 1-based, or null when the entry missed the board.
  */
-export function recordScore(entries, name, score, bird) {
-  const entry = bird ? { name, score, bird } : { name, score };
+export function recordScore(entries, name, score, bird, character) {
+  const entry = { name, score };
+  if (bird) entry.bird = bird;
+  if (character) entry.character = character;
   const next = [...entries, entry];
   next.sort((a, b) => b.score - a.score); // stable: equal scores keep submission order
   const idx = next.indexOf(entry); // identity — exact entry, not a duplicate
@@ -98,8 +110,10 @@ export async function loadScores(file) {
       .filter(isValidEntry)
       .map((e) => {
         const bird = sanitizeBird(e.bird); // repair junk bird data on read
-        return bird ? { name: e.name, score: e.score, bird }
-                    : { name: e.name, score: e.score };
+        const out = { name: e.name, score: e.score };
+        if (bird) out.bird = bird;
+        if (e.character === 'bird' || e.character === 'helicopter') out.character = e.character;
+        return out;
       })
       .slice(0, BOARD_SIZE);
   } catch {
