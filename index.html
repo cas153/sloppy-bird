@@ -101,7 +101,7 @@
   }
   #score.pop { transform: scale(1.35); }
 
-  /* ---------- mini top-3 board (menu screen, bottom right) ---------- */
+  /* ---------- mini top-10 board (menu screen, bottom right) ---------- */
   #miniBoard {
     position: absolute;
     right: 12px; bottom: 66px; /* stacked above the mute button */
@@ -112,6 +112,11 @@
     color: #fff;
     pointer-events: none;
     min-width: 140px;
+    /* Top-10 is much taller than top-3. Cap the height so on short screens
+       (mobile landscape, small windows) it clips the LOWEST ranks instead of
+       overlapping the title. Above ~585px-tall stages all 10 rows fit. */
+    max-height: calc(64% - 171px);
+    overflow: hidden;
   }
   #miniBoard .mb-title {
     font-size: 11px; font-weight: 800; letter-spacing: 1.5px;
@@ -312,7 +317,7 @@
   </div>
 
   <div id="miniBoard" class="hidden">
-    <div class="mb-title">Top 3</div>
+    <div class="mb-title">Top 10</div>
     <ol id="miniBoardList"></ol>
   </div>
 
@@ -964,7 +969,7 @@ async function showMiniBoard() {
       li.textContent = 'No scores yet — be the first!';
       miniBoardList.append(li);
     } else {
-      scores.slice(0, 3).forEach((s, i) => {
+      scores.slice(0, 10).forEach((s, i) => {
         const li = document.createElement('li');
         const rk = document.createElement('span');
         rk.textContent = (i + 1) + '.';
