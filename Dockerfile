@@ -1,3 +1,5 @@
+LABEL org.opencontainers.image.source="https://github.com/cas153/sloppy-bird"
+
 # Flappy Bird microservice — minimal production image
 FROM node:22-alpine
 
